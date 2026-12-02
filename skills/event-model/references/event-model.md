@@ -232,9 +232,35 @@ The picture shows no component names. A box holds the element's name, a schedule
 
 The model covers our system. A system outside it, such as Google for a sign-in, appears only where it meets ours, through the method's automation and translation patterns, so its lane holds its external events and nothing else.
 
-- **Going out.** An automation works through a to-do list of requests waiting to go and sends the command to the outside system. The slice's `events` are what comes back, the outside system's reply, an event whose `stream` names that system. A field of the reply that only the outside system knows is `generated: true`, so R13 passes.
-- **Coming back.** A read model built on that external event is the translation's view. A following automation or `stateChange` slice reads it and records an event of ours, in our words and our stream, so the rest of the model and its scenarios reason over our facts.
-- **Inside the outside system.** What happens there, such as a person approving on Google's consent page, reaches the model only as its external event. A story sentence that happens there links its `step` to the slice that records that event. The model draws our screens, read models and commands only, and a scenario tests what our system does with the reply.
+- **Going out.** An automation works through a to-do list of requests waiting to go and sends the command to the outside system. The slice's `events` are what comes back, the outside system's reply, an event whose `stream` names that system. A field of the reply that only the outside system knows is `generated: true`, so R13 passes. The story sentence that sends the request links its `step` to this slice. Its scenario's `then` names the reply, as the method's automation spec does. Given the to-do list, when the command goes out for an item, then these events are expected back.
+- **Coming back.** The translation is a read model built on the external event. The next automation or `stateChange` slice reads it and records an event of ours, in our words and our stream, so the rest of the model and its scenarios reason over our facts.
+- **Inside the outside system.** What happens there, such as a person approving on Google's consent page, reaches the model only as the reply. A story sentence that happens there gets no slice and no `step`. R10 checks only that each slice's `step` names a sentence, so a sentence no slice links passes. The model draws our screens, read models and commands only.
+
+In a sign-in story, sentence 2 sends the request, sentence 3 is the player approving at Google and gets no slice, and sentence 4 hands the identity back to the game:
+
+```yaml
+  - name: Send the sign-in request to Google
+    type: automation
+    step: {board: Sign in with Google, n: 2}
+    readmodel: {name: Sign-ins to send to Google, on: [Google sign-in started, Sign-in request approved]}
+    automation: {name: Google sign-in starter, on: [Google sign-in started]}
+    command: {name: Send sign-in request}
+    events:
+      - name: Sign-in request approved
+        stream: Google
+        fields:
+          - {name: sign-in, type: uuid}
+          - {name: email, type: string, generated: true}
+
+  - name: Take the identity Google returns
+    type: automation
+    step: {board: Sign in with Google, n: 4}
+    readmodel: {name: Approved sign-ins to take, on: [Sign-in request approved, Player identity received]}
+    automation: {name: Google callback, on: [Sign-in request approved]}
+    command: {name: Accept player identity}
+    events:
+      - {name: Player identity received, stream: Accounts}
+```
 
 ## Published events
 
