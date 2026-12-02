@@ -110,15 +110,11 @@ def warnings(*lines):
 
 # the crossings these two models still draw: their arrows between slices pass over slices that other arrows run in
 CROWDED_STDERR = {
-    "counter": warnings(("Amount due on the terminal / Pay by card", "4 arrow crossings where arrows pass over it"),
-                        ("Remind about an unpaid order", "1 arrow crossing where arrows pass over it"),
+    "counter": warnings(("Amount due on the terminal / Pay by card", "2 arrow crossings where arrows pass over it"),
                         ("Refund a cancelled order", "1 arrow crossing where arrows pass over it")),
-    "change": warnings(("Pay by card", "2 arrow crossings where arrows pass over it"),
-                       ("Cancel an order", "4 arrow crossings where arrows pass over it"),
-                       ("Unpaid orders on the till", "1 arrow crossing where arrows pass over it"),
-                       ("Refunds to hand back / Hand back a refund", "3 arrow crossings where arrows pass over it"),
-                       ("Refund a cancelled order", "6 arrow crossings where arrows pass over it"),
-                       ("Retry a declined refund", "1 arrow crossing where arrows pass over it"))}
+    "change": warnings(("Pay by card", "1 arrow crossing where arrows pass over it"),
+                       ("Cancel an order", "1 arrow crossing where arrows pass over it"),
+                       ("Unpaid orders on the till", "1 arrow crossing where arrows pass over it"))}
 STDERR = {"example": "", "reminder": "", **CROWDED_STDERR}
 
 
@@ -517,15 +513,16 @@ def defined_before(data):
 
 
 def input_names(defs, s, before=frozenset(), later=frozenset()):
-    """The input events of a slice drawn as dashed copies, each name once in first-mention order. The automation's
-    on comes first, then the on of the slot read model. An event an earlier slice defines is reached by an arrow, so
-    it is no copy, and neither is one a later slice records, since a view shows the state at its point in time."""
+    """The input events of a slice drawn as dashed copies, each name once in first-mention order, the on of the
+    slot read model. The automation's own on adds none, an event reaches an automation only through its read model.
+    An event an earlier slice defines is reached by an arrow, so it is no copy, neither is one a later slice
+    records, since a view shows the state at its point in time, nor one the slice itself records, which its read
+    model is built on without a box or an arrow of its own."""
     names = []
-    if s["type"] == "automation":
-        names += resolve(defs, "automation", s["automation"]).get("on", [])
+    own = {e if isinstance(e, str) else e["name"] for e in s.get("events", [])}
     shown = s["type"] == "stateView" or ("readmodel", name_of_slot(s.get("readmodel"))) not in before
     if s["type"] != "stateChange" and "readmodel" in s and shown:
-        names += [n for n in resolve(defs, "readmodel", s["readmodel"])["on"] if n not in later]
+        names += [n for n in resolve(defs, "readmodel", s["readmodel"])["on"] if n not in later and n not in own]
     return [n for n in dict.fromkeys(names) if ("event", n) not in before]
 
 
@@ -953,21 +950,25 @@ class AutomationAndTimeBandTest(RenderCase):
                 printer = next(c for c in svg.cells if c.kind == "automation")
                 self.assertEqual(1, len(self.arrows_between(svg, todo, printer)))
 
-    def test_an_automation_hears_the_dashed_copy_of_an_event_a_later_slice_records_again(self):
+    def test_the_to_do_list_hears_the_dashed_copy_of_an_event_a_later_slice_records_again_and_the_automation_hears_no_event(self):
         data = {"eventmodel": 1, "title": "Two ways to pay", "slices": [
             stateChange("Pay by card", command="Pay order", event="Paid"),
             {"name": "Pay in cash", "type": "stateChange", "screen": {"name": "Till", "to": "Clerk"},
              "command": "Pay order", "events": ["Paid"]},
-            {"name": "Print", "type": "automation", "automation": {"name": "Printer", "on": ["Paid"]},
+            {"name": "Print", "type": "automation", "readmodel": {"name": "Receipts to print", "on": ["Paid"]},
+             "automation": {"name": "Printer", "on": ["Paid"]},
              "command": {"name": "Print receipt"}, "events": [{"name": "Printed", "stream": "Log"}]}]}
         svg = self.draw(data)
         printer = next(c for c in svg.cells if c.kind == "automation")
+        todo = next(c for c in svg.cells if c.kind == "readmodel")
         paid = [c for c in svg.cells if c.kind == "event" and svg.name_of(c) == "Paid"]
         self.assertEqual(2, len(paid))
         for box in paid:
-            self.assertEqual(1, len(self.arrows_between(svg, box, printer)))
+            with self.subTest(f"Paid at x={box.x}"):
+                self.assertEqual(1, len(self.arrows_between(svg, box, todo)))
+                self.assertEqual(0, len(self.arrows_between(svg, box, printer)))
 
-    def test_the_example_draws_the_receipt_printer_fed_by_its_to_do_list_and_by_order_paid(self):
+    def test_the_example_draws_the_receipt_printer_fed_by_its_to_do_list_alone_and_the_list_by_order_paid(self):
         svg = drawn("example").svg
         by_kind = lambda kind, name, ref=False: next(  # noqa: E731
             c for c in svg.cells if c.kind == kind and svg.name_of(c) == name and c.ref == ref)
@@ -975,7 +976,8 @@ class AutomationAndTimeBandTest(RenderCase):
         paid = next(c for c in svg.cells if c.kind == "event" and svg.name_of(c) == "Order paid" and not c.ref)
         self.assertEqual(1, len(self.arrows_between(svg, todo, printer)))
         self.assertEqual(1, len(self.arrows_between(svg, paid, todo)))
-        self.assertEqual(1, len(self.arrows_between(svg, paid, printer)))
+        self.assertEqual(0, len(self.arrows_between(svg, paid, printer)))
+        self.assertEqual([todo], [start for _, start, end in connect(self, svg) if end is printer])
 
     def test_one_time_line_sits_in_a_band_of_its_own_above_commands_and_views(self):
         for key in SUBJECTS:
@@ -1091,7 +1093,6 @@ class ElementsTest(RenderCase):
             {("readmodel", "Amount due", False), ("screen", "Card terminal", False),
              ("command", "Pay order", False), ("event", "Order paid", False)},
             {("readmodel", "Receipts to print", False),
-             ("event", "Receipt printed", True),
              ("automation", "Receipt printer", False), ("command", "Print receipt", False),
              ("event", "Receipt printed", False)},
         ], [set(c) for c in observed])
@@ -1210,15 +1211,15 @@ class ElementButtonsTest(RenderCase):
 
     def test_a_dashed_copy_has_the_data_element_of_the_box_it_copies(self):
         data = {"eventmodel": 1, "title": "Retry", "slices": [
-            {"name": "Retry", "type": "automation", "automation": {"name": "Retrier", "on": ["Declined"]},
-             "command": {"name": "Charge again"}, "events": [{"name": "Declined", "stream": "Log"}]}]}
+            stateChange("Decline", command="Decline card", event="Declined"),
+            {"name": "Retry", "type": "automation", "readmodel": {"name": "Cards to retry", "on": ["Declined"]},
+             "automation": {"name": "Retrier", "on": ["Declined"]},
+             "command": {"name": "Charge again"}, "events": [{"name": "Charged", "stream": "Log"}]}]}
         self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
-        svg = self.draw(data)
+        svg = self.draw_flow(one_flow_each(data), 1)
         by_cell = {id(c): svg.wrappers[c.index] for c in svg.cells if c.kind != "screen"}
-        defined = {by_cell[id(c)].get("data-element") for c in svg.cells if not c.ref and c.kind != "screen"}
         copies = [by_cell[id(c)].get("data-element") for c in svg.cells if c.ref and c.kind != "screen"]
         self.assertEqual(["event:Declined"], copies)
-        self.assertLessEqual(set(copies), defined)
 
     def test_a_dashed_copy_of_an_element_another_flow_defines_carries_the_same_key(self):
         data = {"eventmodel": 1, "title": "Two flows", "slices": [
@@ -1760,7 +1761,7 @@ class EscapingTest(RenderCase):
             {"name": n("View"), "type": "stateView",
              "readmodel": {"name": n("Readmodel"), "on": [n("Event")]},
              "screen": {"name": n("Other screen"), "to": n("Actor")}},
-            {"name": n("Reaction"), "type": "automation",
+            {"name": n("Reaction"), "type": "automation", "readmodel": n("Readmodel"),
              "automation": {"name": n("Automation"), "on": [n("Event")],
                             "wait": {"until": n("Until"), "unless": [n("Other event")]}},
              "command": {"name": n("Follow-up")},
@@ -2390,6 +2391,7 @@ class EventLooksTest(RenderCase):
         data = one_flow_each({"eventmodel": 1, "title": "Pay for an order", "slices": [
             classed_slice(),
             {"name": "Print the receipt", "type": "automation",
+             "readmodel": {"name": "Receipts to print", "on": names},
              "automation": {"name": "Receipt printer", "on": names}, "command": {"name": "Print receipt"},
              "events": [{"name": "Receipt printed", "stream": "Receipts"}]}]})
         copies = self.draw_flow(data, 1)
@@ -3753,14 +3755,18 @@ class ArrowsTest(RenderCase):
         self.assertEqual(view.x + view.w + 8 + 1, self.trunk_of(svg, command, outputs))
 
     def test_a_box_in_the_lane_of_the_lowest_event_pushes_the_events_right_of_it_too(self):
-        data = {"eventmodel": 1, "title": "Input in the lane", "slices": [
-            {"name": "Remind", "type": "automation",
-             "automation": {"name": "Reminder", "on": ["Opened"]},
-             "command": {"name": "Send reminder"},
-             "events": [{"name": "Closed", "stream": "Door"}, {"name": "Opened", "stream": "Log"}]}]}
+        """The input is another flow's event, so the read model of the slice hears a dashed copy of it, in the
+        lane of the lowest event the slice records."""
+        data = {"eventmodel": 1, "title": "Input in the lane", "flows": [
+            {"name": "Remind", "slices": [
+                {"name": "Remind", "type": "automation", "readmodel": {"name": "Doors ajar", "on": ["Ajar"]},
+                 "automation": {"name": "Reminder", "on": ["Ajar"]},
+                 "command": {"name": "Send reminder"},
+                 "events": [{"name": "Closed", "stream": "Door"}, {"name": "Opened", "stream": "Log"}]}]},
+            {"name": "Open", "slices": [stateChange("Ajar it", command="Ajar it", event="Ajar", stream="Log")]}]}
         self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
-        svg = self.draw(data)
+        svg = self.draw_flow(data, 0)
 
         command = next(c for c in svg.cells if c.kind == "command")
         copy = next(c for c in svg.cells if c.kind == "event" and c.ref)
@@ -3768,8 +3774,8 @@ class ArrowsTest(RenderCase):
         lanes = [next(i for i, b in enumerate(svg.bands) if b.y <= c.y < b.y + b.h) for c in (copy, *outputs)]
         self.assertEqual(2, len(set(lanes[1:])))
         self.assertEqual(max(lanes[1:]), lanes[0])
-        self.assertEqual({copy.x + copy.w + 8 + 1 + 15}, {o.x for o in outputs})
-        self.assertEqual(copy.x + copy.w + 8 + 1, self.trunk_of(svg, command, outputs))
+        self.assertEqual(self.trunk_of(svg, command, outputs) + 15, outputs[0].x)
+        self.assertGreaterEqual(self.trunk_of(svg, command, outputs), copy.x + copy.w + 8 + 1)
         self.assert_no_arrow_runs_through_a_box_it_does_not_connect(svg)
 
     def test_the_events_one_command_records_share_one_trunk_that_clears_the_boxes_under_the_command(self):
@@ -3811,15 +3817,29 @@ class ArrowsTest(RenderCase):
             self.assert_no_arrow_runs_through_a_box_it_does_not_connect(svg)
 
     def test_the_outputs_of_one_command_stack_in_the_order_that_lets_their_arrows_down_to_them_cross_least(self):
-        svg = drawn("change").svg
+        """Two events of one stream, each feeding a read model of its own, one slice after the other. Whatever
+        order the command records them in, the one that feeds the nearer read model stands above the other, so
+        the two arrows leaving them cross nothing."""
+        for recorded in (("Alpha", "Beta"), ("Beta", "Alpha")):
+            for fed in (("Alpha", "Beta"), ("Beta", "Alpha")):
+                with self.subTest(f"records {recorded}, read models on {fed}"):
+                    svg = self.draw({"eventmodel": 1, "title": "Stack", "slices": [
+                        stateChange("Go", command="Go", events=[{"name": n, "stream": "Orders"} for n in recorded]),
+                        {"name": "Near", "type": "stateView", "readmodel": {"name": "Near list", "on": [fed[0]]},
+                         "screen": {"name": "Near page", "to": "Staff"}},
+                        {"name": "Far", "type": "stateView", "readmodel": {"name": "Far list", "on": [fed[1]]},
+                         "screen": {"name": "Far page", "to": "Staff"}}]})
 
-        declined, refunded = ([c for c in svg.cells if svg.name_of(c) == name and not c.ref]
-                              for name in ("Refund declined", "Order refunded"))
+                    near, far = ([c for c in svg.cells if svg.name_of(c) == name] for name in fed)
 
-        self.assertEqual(1, len(declined))
-        self.assertEqual(1, len(refunded))
-        self.assertEqual(declined[0].x, refunded[0].x)
-        self.assertLess(declined[0].y, refunded[0].y)
+                    self.assertEqual(1, len(near))
+                    self.assertEqual(1, len(far))
+                    self.assertEqual(near[0].x, far[0].x)
+                    self.assertLess(near[0].y, far[0].y)
+                    edges = edge_points(self, svg)
+                    for i, first in enumerate(edges):
+                        for second in edges[i + 1:]:
+                            self.assertFalse(any(crosses(x, y) for x in segments(first) for y in segments(second)))
 
     def reads_into(self, svg, command):
         """The boxes a dashed reads arrow runs from into the command, with the arrow's points."""
@@ -4697,19 +4717,20 @@ class FlowOrderTest(RenderCase):
 
     def drawn_ons(self, column, view):
         """The events a view of the column is built on that it draws an arrow from, the ones a later slice
-        records left out."""
+        records and the ones the slice itself records left out."""
         on = resolve(column.defs, "readmodel", column.svg.name_of(view))["on"]
-        return [e for e in on if e not in column.recorded]
+        own = {name_of_slot(e) for e in column.s.get("events", [])}
+        return [e for e in on if e not in column.recorded and e not in own]
 
     def references(self, column):
-        """(reader box, kind, name) of every event and read model the boxes of a slice read from."""
+        """(reader box, kind, name) of every event and read model the boxes of a slice read from. An automation
+        reads its read model alone, no event reaches it."""
         svg, defs, s, cells = column.svg, column.defs, column.s, column.cells
         out = []
         for view in (c for c in cells if c.kind == "readmodel"):
             out += [(view, "event", e) for e in self.drawn_ons(column, view)]
         if s["type"] == "automation":
             auto = next(c for c in cells if c.kind == "automation")
-            out += [(auto, "event", e) for e in resolve(defs, "automation", s["automation"]).get("on", [])]
             if "readmodel" in s:
                 out.append((auto, "readmodel", name_of_slot(s["readmodel"])))
         return out
@@ -4739,15 +4760,14 @@ class FlowOrderTest(RenderCase):
                     self.assertTrue(any(a.src is command and a.dst in targets for a in column.arrows))
         self.assertGreater(seen, 0)
 
-    def test_every_automation_has_an_arrow_from_an_event_box_for_each_event_it_reacts_to(self):
+    def test_no_arrow_runs_from_an_event_box_into_an_automation_and_the_one_arrow_into_it_is_its_read_models(self):
         seen = 0
         for column in self.each_slice():
             for auto in (c for c in column.cells if c.kind == "automation"):
-                for event in resolve(column.defs, "automation", column.s["automation"]).get("on", []):
-                    with self.subTest(event):
-                        seen += 1
-                        sources = self.sources_of(column, "event", event)
-                        self.assertTrue(any(a.src in sources and a.dst is auto for a in column.arrows))
+                seen += 1
+                into = [a for a in column.everything if a.dst is auto]
+                self.assertEqual([], [column.svg.name_of(a.src) for a in into if a.src.kind == "event"])
+                self.assertEqual(["readmodel"] * ("readmodel" in column.s), [a.src.kind for a in into])
         self.assertGreater(seen, 0)
 
     def test_no_read_model_feeds_a_command_by_a_dashed_arrow_since_it_reaches_the_command_through_a_screen_or_an_automation(self):
@@ -4779,7 +4799,7 @@ class FlowOrderTest(RenderCase):
                     self.assertLess(a.src.x, a.dst.x)
 
     def test_a_reference_to_an_event_or_read_model_an_earlier_slice_defines_is_one_arrow_from_its_box_and_no_copy(self):
-        by_arrow, by_copy = 0, 0
+        by_arrow = 0
         for column in self.each_slice():
             svg = column.svg
             for reader, kind, name in self.references(column):
@@ -4795,14 +4815,28 @@ class FlowOrderTest(RenderCase):
                         self.assertEqual([], [c for c in column.cells if c.kind == kind and c.ref
                                               and svg.name_of(c) == norm(name) and c.x < reader.x])
                     else:
-                        by_copy += kind == "event"
                         self.assertTrue(sources and all(svg.slice_of(c) == column.at for c in sources))
                         self.assertEqual(1, len(joining))
                         self.assertEqual(svg.column_of(joining[0].src.x), svg.column_of(reader.x))
                         if kind == "event":
                             self.assertTrue(joining[0].src.ref)
         self.assertGreater(by_arrow, 0)
-        self.assertGreater(by_copy, 0)
+
+    def test_a_read_model_built_on_an_event_another_flow_defines_draws_one_dashed_copy_and_one_arrow_from_it(self):
+        data = {"eventmodel": 1, "title": "Two flows", "flows": [
+            {"name": "Pay", "slices": [stateChange("Pay", command="Pay order", event="Paid", stream="Orders")]},
+            {"name": "Show", "slices": [
+                {"name": "Show paid orders", "type": "stateView",
+                 "readmodel": {"name": "Paid orders", "on": ["Paid"]},
+                 "screen": {"name": "Paid orders page", "to": "Clerk"}}]}]}
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
+
+        svg = self.draw_flow(data, 1)
+
+        view = next(c for c in svg.cells if c.kind == "readmodel")
+        copy, = [c for c in svg.cells if c.kind == "event"]
+        self.assertTrue(copy.ref)
+        self.assertEqual(1, len(self.arrows_between(svg, copy, view)))
 
     def test_every_box_sits_on_the_flow_step_of_its_kind_inside_the_slice(self):
         """A command sits UNDER steps right of its screen, so it lines up under the page's right edge, and its
@@ -4884,28 +4918,72 @@ class FlowOrderTest(RenderCase):
             with self.subTest("every input is a reference"):
                 self.assertTrue(all(c.ref for c in inputs))
 
-    def test_an_event_that_is_input_and_output_of_one_slice_gets_a_box_for_each(self):
-        """The event is another flow's, so the slice reacts to a dashed copy and records it again as its output."""
+    def test_an_event_that_is_input_and_output_of_one_slice_gets_the_one_box_of_its_output_and_no_arrow_into_its_read_model(self):
+        """The event is another flow's, yet the slice records it itself, so its read model is built on the event
+        it records, with no dashed copy beside the list."""
         data = {"eventmodel": 1, "title": "Loop", "flows": [
             {"name": "Set", "slices": [stateChange("Seed", command="Seed it", event="Ticked", stream="Clock")]},
             {"name": "Loop", "slices": [
-                {"name": "Again", "type": "automation", "automation": {"name": "Looper", "on": ["Ticked"]},
+                {"name": "Again", "type": "automation", "readmodel": {"name": "Ticks to repeat", "on": ["Ticked"]},
+                 "automation": {"name": "Looper", "on": ["Ticked"]},
                  "command": {"name": "Tick again"}, "events": ["Ticked"]}]}]}
         self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw_flow(data)
 
-        base = min(c.x for c in svg.cells)
         command = next(c for c in svg.cells if c.kind == "command")
+        todo = next(c for c in svg.cells if c.kind == "readmodel")
         boxes = [c for c in svg.cells if c.kind == "event" and svg.name_of(c) == "Ticked"]
-        self.assertEqual(2, len(boxes))
-        first, last = sorted(boxes, key=lambda c: c.x)
-        self.assertEqual(base, first.x)
-        self.assertGreater(last.x, command.x)
-        self.assertTrue(first.ref)
+        self.assertEqual(1, len(boxes))
+        self.assertGreater(boxes[0].x, command.x)
         arrows = self.arrows(svg)
-        self.assertTrue(any(a.src is command and a.dst is last for a in arrows))
-        self.assertFalse(any(a.src is command and a.dst is first for a in arrows))
+        self.assertTrue(any(a.src is command and a.dst is boxes[0] for a in arrows))
+        self.assertEqual([], [a for a in arrows if a.dst is todo])
+
+    def test_an_event_the_slice_records_and_its_own_read_model_is_built_on_has_one_box_in_the_slice_and_no_arrow_into_the_read_model(self):
+        data = {"eventmodel": 1, "title": "Reminders", "slices": [
+            stateChange("Place", command="Place order", event="Placed", stream="Orders"),
+            {"name": "Remind", "type": "automation",
+             "readmodel": {"name": "Orders to remind about", "on": ["Placed", "Reminded"]},
+             "automation": {"name": "Reminder", "on": ["Placed", "Reminded"], "wait": {"until": "a day later"}},
+             "command": {"name": "Send reminder"}, "events": [{"name": "Reminded", "stream": "Orders"}]}]}
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
+
+        svg = self.draw(data)
+
+        remind = [c for c in svg.cells if svg.slice_of(c) == 1]
+        todo = next(c for c in remind if c.kind == "readmodel")
+        with self.subTest("the event shows once in the slice, under the command"):
+            reminded = [c for c in remind if c.kind == "event" and svg.name_of(c) == "Reminded"]
+            command = next(c for c in remind if c.kind == "command")
+            self.assertEqual(1, len(reminded))
+            self.assertFalse(reminded[0].ref)
+            self.assertGreater(reminded[0].x, command.x)
+        with self.subTest("the one arrow into the read model comes from the earlier slice's box"):
+            into = [(start.kind, svg.name_of(start), svg.slice_of(start)) for _, start, end in connect(self, svg)
+                    if end is todo]
+            self.assertEqual([("event", "Placed", 0)], into)
+
+    def test_one_event_feeding_two_read_models_draws_one_arrow_to_each(self):
+        data = {"eventmodel": 1, "title": "Two lists", "slices": [
+            stateChange("Place", command="Place order", event="Placed", stream="Orders"),
+            {"name": "Show open orders", "type": "stateView", "readmodel": {"name": "Open orders", "on": ["Placed"]},
+             "screen": {"name": "Open orders page", "to": "Clerk"}},
+            {"name": "Show the queue", "type": "stateView", "readmodel": {"name": "Order queue", "on": ["Placed"]},
+             "screen": {"name": "Queue page", "to": "Clerk"}}]}
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
+
+        svg = self.draw(data)
+
+        placed, = [c for c in svg.cells if c.kind == "event" and svg.name_of(c) == "Placed"]
+        for name in ("Open orders", "Order queue"):
+            with self.subTest(name):
+                view, = [c for c in svg.cells if c.kind == "readmodel" and svg.name_of(c) == name]
+                self.assertEqual(1, len(self.arrows_between(svg, placed, view)))
+        self.assertEqual(2, len([1 for _, start, end in connect(self, svg) if start is placed]))
+
+    def arrows_between(self, svg, src, dst):
+        return [a for a in self.arrows(svg) if a.src is src and a.dst is dst]
 
 
 def valid_models():
@@ -5069,7 +5147,7 @@ class CorridorTest(RenderCase):
         self.assertGreater(margin, 0)
 
     def test_an_arrow_with_a_wait_label_rises_by_the_margin_and_its_label_sits_above_the_corridor_clear_of_every_arrow(self):
-        seen = 0
+        seen = inside = 0
         for key in SUBJECTS:
             result = drawn(key)
             svg = result.svg
@@ -5077,31 +5155,33 @@ class CorridorTest(RenderCase):
             if not labelled:
                 continue
             with self.subTest(key):
-                defs = definitions(result.data)
                 for column in labelled:
-                    s = result.data["slices"][[i for i, shares in enumerate(shares_a_column(result.data))
-                                               if not shares][column]]
-                    first = resolve(defs, "automation", s["automation"])["on"][0]
-                    into = [(points, end) for points, start, end in connect(self, svg)
-                            if svg.name_of(start) == first and end.kind == "automation" and svg.column_of(end.x) == column]
-                    (points, end), = into
+                    into = [(points, end, start) for points, start, end in connect(self, svg)
+                            if end.kind == "automation" and svg.column_of(end.x) == column]
+                    (points, end, start), = into
+                    self.assertEqual("readmodel", start.kind, "the label hangs on the arrow from the to-do list")
                     if between_slices(svg, points):
                         seen += 1
                         last = segments(points)[-1]
                         self.assertEqual(end.x, last[1][0], "a wait arrow rises up the margin and enters from the left")
                         self.assertEqual(last[0][1], last[1][1])
+                    else:
+                        inside += 1
                 for t in (t for t in svg.texts if "em-note" in t.classes and t.anchor == "end"):
                     box = text_box(t)
                     self.assertLess(box[3], svg.bottom, "the label sits above the corridor")
                     for points in edge_points(self, svg):
                         for seg in segments(points):
                             self.assertFalse(runs_through(seg, box), f"{seg} runs through {t.s!r}")
-        self.assertGreater(seen, 1)
+        self.assertGreater(seen, 0)
+        self.assertGreater(inside, 0)
 
     def test_a_tall_wait_label_still_sits_above_the_corridor_and_clear_of_every_arrow(self):
         data = {"eventmodel": 1, "title": "Long wait", "slices": [
             stateChange("Start", command="Start it", event="Started", stream="Orders"),
-            {"name": "Nudge", "type": "automation",
+            {"name": "Show", "type": "stateView", "readmodel": {"name": "Nudges due", "on": ["Started"]},
+             "screen": {"name": "Nudge page", "to": "Staff"}},
+            {"name": "Nudge", "type": "automation", "readmodel": "Nudges due",
              "automation": {"name": "Nudger", "on": ["Started"], "wait": {"until": "a long reason to wait " * 60}},
              "command": {"name": "Nudge"}, "events": [{"name": "Nudged", "stream": "Notifications"}]}]}
         self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
@@ -5110,8 +5190,9 @@ class CorridorTest(RenderCase):
 
         label = [t for t in svg.texts if "em-note" in t.classes and t.anchor == "end"]
         self.assertGreater(len(label), 60)
-        with self.subTest("the arrow into the automation is one between slices"):
-            self.assertEqual(1, sum(between_slices(svg, p) for p in edge_points(self, svg)))
+        with self.subTest("the one arrow into the automation is between slices"):
+            into = [points for points, start, end in connect(self, svg) if end.kind == "automation"]
+            self.assertEqual([True], [between_slices(svg, p) for p in into])
         for t in label:
             box = text_box(t)
             with self.subTest(t.s):
@@ -5151,26 +5232,50 @@ class CorridorTest(RenderCase):
 
         self.assertEqual([("Order rung up", False, True)], into)
 
-    def test_the_example_drains_the_to_do_list_by_an_arrow_from_the_event_its_own_slice_records(self):
+    def test_the_example_draws_no_arrow_into_the_to_do_list_from_the_event_its_own_slice_records(self):
         svg = drawn("example").svg
         into = [(svg.name_of(start), start.ref, svg.slice_of(start), between_slices(svg, points))
                 for points, start, end in connect(self, svg) if svg.name_of(end) == "Receipts to print"]
 
-        self.assertEqual([("Receipt printed", True, 3, False)], [row for row in into if row[0] == "Receipt printed"])
+        with self.subTest("the only arrow into the list is from Order paid, recorded by an earlier slice"):
+            self.assertEqual([("Order paid", False, 2, True)], into)
+        with self.subTest("the event the slice records is drawn once, under the command, and no box of it feeds the list"):
+            printed = [c for c in svg.cells if svg.name_of(c) == "Receipt printed"]
+            self.assertEqual([(3, False)], [(svg.slice_of(c), c.ref) for c in printed])
 
     def test_references_to_an_element_another_flow_defines_stay_dashed_copies_and_no_arrow_leaves_their_flow(self):
         run = run_render(self.write("flows.eventmodel.yml", FLOWS.read_text(encoding="utf-8")))
         self.assertEqual(0, run.returncode, run.stderr)
         svg = Svg((self.tmp / "flows.eventmodel.card-declined.svg").read_text(encoding="utf-8"))
-        others = ("Unpaid orders", "Order rung up")
+        others = ("Card terminal", "Unpaid orders", "Order rung up")
 
-        with self.subTest("what the other flow defines is drawn dashed"):
-            self.assertEqual({("readmodel", "Unpaid orders"): True, ("event", "Order rung up"): True},
+        with self.subTest("what the other flow defines is drawn dashed, and the automation hears no copy of its event"):
+            self.assertEqual({("screen", "Card terminal"): True},
                              {(c.kind, svg.name_of(c)): c.ref for c in svg.cells if svg.name_of(c) in others})
         with self.subTest("no arrow runs from or to such a copy between slices"):
             joined = [(svg.name_of(start), svg.name_of(end)) for points, start, end in connect(self, svg)
                       if between_slices(svg, points)]
-            self.assertEqual([("Card declined", "Card retrier"), ("Card declined", "Declined orders")], joined)
+            self.assertEqual([("Card declined", "Cards to retry"), ("Card declined", "Declined orders")], joined)
+
+    def test_a_read_model_an_automation_names_that_another_flow_defines_stays_a_dashed_copy_with_one_arrow_to_the_automation(self):
+        data = {"eventmodel": 1, "title": "Two flows", "flows": [
+            {"name": "Pay", "slices": [
+                stateChange("Pay", command="Pay order", event="Paid", stream="Orders"),
+                {"name": "Show", "type": "stateView", "readmodel": {"name": "Unpaid orders", "on": ["Paid"]},
+                 "screen": {"name": "Unpaid page", "to": "Staff"}}]},
+            {"name": "Remind", "slices": [
+                {"name": "Remind", "type": "automation", "readmodel": "Unpaid orders",
+                 "automation": {"name": "Reminder", "on": ["Paid"]}, "command": {"name": "Send reminder"},
+                 "events": [{"name": "Reminded", "stream": "Log"}]}]}]}
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
+
+        svg = self.draw_flow(data, 1)
+
+        todo = next(c for c in svg.cells if c.kind == "readmodel")
+        printer = next(c for c in svg.cells if c.kind == "automation")
+        self.assertTrue(todo.ref)
+        self.assertEqual([("readmodel", True)], [(start.kind, start.ref) for _, start, end in connect(self, svg)
+                                                  if end is printer])
 
     def test_an_event_a_later_slice_records_gets_no_dashed_copy_in_a_view_and_no_arrow_runs_back_in_time(self):
         svg = self.draw({"eventmodel": 1, "title": "Shown twice", "slices": [
@@ -5212,7 +5317,7 @@ class CorridorTest(RenderCase):
         self.assertEqual([(copy, view)], [(start, end) for _, start, end in connect(self, svg)
                                           if end is view])
 
-    def test_an_event_a_view_names_that_the_same_slice_records_is_drawn_as_a_dashed_copy_with_an_arrow_into_the_view(self):
+    def test_an_event_a_view_names_that_the_same_slice_records_is_drawn_once_as_the_slices_own_output_and_has_no_arrow_into_the_view(self):
         data = {"eventmodel": 1, "title": "Same slice", "slices": [
             {"name": "Retry", "type": "automation", "automation": {"name": "Retrier", "schedule": "0 * * * *"},
              "readmodel": {"name": "Declined orders", "on": ["Declined"]},
@@ -5221,14 +5326,12 @@ class CorridorTest(RenderCase):
 
         svg = self.draw(data)
 
-        with self.subTest("the event is drawn twice, as the copy and as the slice's own output"):
-            self.assertEqual([("Declined", False), ("Declined", True)],
+        with self.subTest("the event is drawn once, as the slice's own output"):
+            self.assertEqual([("Declined", False)],
                              sorted((svg.name_of(c), c.ref) for c in svg.cells if c.kind == "event"))
-        with self.subTest("the copy has one arrow into the view, inside the slice"):
+        with self.subTest("no arrow runs into the view"):
             view = next(c for c in svg.cells if c.kind == "readmodel")
-            into = [(start.ref, between_slices(svg, points)) for points, start, end in connect(self, svg)
-                    if end is view]
-            self.assertEqual([(True, False)], into)
+            self.assertEqual([], [1 for _, start, end in connect(self, svg) if end is view])
 
     def test_the_example_the_flows_two_pictures_and_every_clean_fixture_cross_nothing_and_draw_no_warning(self):
         loud = {"ten-slices-six-lanes.eventmodel.yml", "refund-change-story.eventmodel.yml"}
@@ -5291,7 +5394,7 @@ class WaitAndScheduleTest(RenderCase):
     def test_a_wait_without_unless_shows_the_until_text_and_no_unless_line(self):
         data = {"eventmodel": 1, "title": "Until only", "slices": [
             stateChange("Open", event="Opened"),
-            {"name": "Remind", "type": "automation",
+            {"name": "Remind", "type": "automation", "readmodel": {"name": "Reminders due", "on": ["Opened"]},
              "automation": {"name": "Reminder", "on": ["Opened"], "wait": {"until": "an hour later"}},
              "command": {"name": "Send reminder"}, "events": [{"name": "Reminded", "stream": "Log"}]}]}
 
@@ -5331,7 +5434,7 @@ class WaitAndScheduleTest(RenderCase):
         until = " ".join(f"word{i:02d}" for i in range(43))
         data = {"eventmodel": 1, "title": "Long wait", "slices": [
             stateChange("Open", event="Opened"),
-            {"name": "Remind", "type": "automation",
+            {"name": "Remind", "type": "automation", "readmodel": {"name": "Reminders due", "on": ["Opened"]},
              "automation": {"name": "Reminder", "on": ["Opened"],
                             "wait": {"until": until, "unless": ["Opened", "Closed"]}},
              "command": {"name": "Send reminder"}, "events": [{"name": "Reminded", "stream": "Log"}]},
@@ -5343,7 +5446,7 @@ class WaitAndScheduleTest(RenderCase):
     def test_a_long_wait_label_whose_arrow_is_near_the_top_starts_below_the_header_rule(self):
         until = " ".join(f"word{i:02d}" for i in range(43))
         data = {"eventmodel": 1, "title": "Top wait", "slices": [
-            {"name": "Remind", "type": "automation",
+            {"name": "Remind", "type": "automation", "readmodel": {"name": "Reminders due", "on": ["Opened"]},
              "automation": {"name": "Reminder", "on": ["Opened"],
                             "wait": {"until": until, "unless": ["Opened", "Closed"]}},
              "command": {"name": "Send reminder"},
@@ -5356,7 +5459,7 @@ class WaitAndScheduleTest(RenderCase):
         """A wait automation whose name is WORDS words long, drawn, with the y values of the arrow into it."""
         data = {"eventmodel": 1, "title": "Rising wait", "slices": [
             stateChange("Open", event="Opened"),
-            {"name": "Remind", "type": "automation",
+            {"name": "Remind", "type": "automation", "readmodel": {"name": "Reminders due", "on": ["Opened"]},
              "automation": {"name": " ".join(["Reminder sender with words"] * words), "on": ["Opened"],
                             "wait": {"until": "ten minutes later"}},
              "command": {"name": "Send reminder"}, "events": [{"name": "Reminded", "stream": "Log"}]}]}
@@ -5639,7 +5742,7 @@ class FlowsRenderTest(RenderCase):
 
     FLOW_NAMES = {"pay-at-the-counter": "Pay at the counter", "card-declined": "Card declined"}
     COUNTS = [("pay-at-the-counter", "4 slices, 6 lanes", "5 scenarios"),
-              ("card-declined", "3 slices, 5 lanes", "1 scenarios")]
+              ("card-declined", "3 slices, 4 lanes", "1 scenarios")]
 
     def copy_model(self, name="order-coffee.eventmodel.yml"):
         path = self.tmp / name
@@ -5790,7 +5893,7 @@ class FlowsRenderTest(RenderCase):
 
         run = run_render(path)
 
-        self.assertEqual([("pay-at-the-counter", "4 slices, 6 lanes"), ("card-declined", "3 slices, 5 lanes")],
+        self.assertEqual([("pay-at-the-counter", "4 slices, 6 lanes"), ("card-declined", "3 slices, 4 lanes")],
                          [(re.search(r"eventmodel\.([a-z-]+)\.svg", line).group(1), line.rpartition(": ")[2])
                           for line in run.lines[0::2]])
         self.assertEqual(["5 scenarios", "1 scenarios"], [line.rpartition(": ")[2] for line in run.lines[1::2]])
@@ -5804,7 +5907,7 @@ class FlowsRenderTest(RenderCase):
         declined = Svg(pictures["card-declined"][0]).lane_labels()
 
         self.assertEqual(["Barista", "Customer", "Automations", "Commands and views", "Orders", "Payments"], counter)
-        self.assertEqual(["Customer", "Automations", "Commands and views", "Orders", "Payments"], declined)
+        self.assertEqual(["Customer", "Automations", "Commands and views", "Payments"], declined)
 
     def test_an_element_another_flow_defines_is_drawn_dashed_and_one_it_defines_is_not(self):
         path = self.copy_model()
@@ -5819,12 +5922,15 @@ class FlowsRenderTest(RenderCase):
             return drawn_as
 
         counter, declined = refs("pay-at-the-counter"), refs("card-declined")
-        with self.subTest("a read model another flow defines is only dashed here"):
-            self.assertEqual({"dashed"}, declined[("readmodel", "Unpaid orders")])
-        with self.subTest("the same read model is solid where it is defined"):
-            self.assertIn("solid", counter[("readmodel", "Unpaid orders")])
+        with self.subTest("a screen another flow defines is only dashed here"):
+            self.assertEqual({"dashed"}, declined[("screen", "Card terminal")])
+        with self.subTest("the same screen is solid where it is defined"):
+            self.assertIn("solid", counter[("screen", "Card terminal")])
         with self.subTest("a read model the flow defines itself is solid"):
             self.assertEqual({"solid"}, declined[("readmodel", "Declined orders")])
+        with self.subTest("a read model only another flow defines is not drawn here, the automation reads its own"):
+            self.assertNotIn(("readmodel", "Unpaid orders"), declined)
+            self.assertEqual({"solid"}, declined[("readmodel", "Cards to retry")])
 
     def test_a_flow_without_scenarios_still_gets_a_grid_that_says_zero(self):
         data = model.load(FLOWS)
@@ -6302,8 +6408,8 @@ class ReadModelArrowsTest(RenderCase):
     """ADR 0025, the last sentence: every event a flow records that a readmodel is built `on` has an arrow into a box of
     that readmodel the flow draws. An event only another flow records is drawn as a dashed copy, with no such rule."""
 
-    def test_every_event_a_flow_records_reaches_each_readmodel_it_feeds_by_an_arrow(self):
-        seen = 0
+    def test_every_event_a_flow_records_reaches_each_readmodel_it_feeds_by_an_arrow_unless_the_readmodels_own_slice_records_it(self):
+        seen = skipped = 0
         for label, data, stories in valid_models():
             parsed = model.Model(data)
             for flow in parsed.flows():
@@ -6311,16 +6417,25 @@ class ReadModelArrowsTest(RenderCase):
                 recorded = {norm(name_of_slot(e)) for s in flow.slices for e in s.get("events", [])}
                 arrows = {(svg.name_of(start), svg.name_of(end)) for _, start, end in connect(self, svg)
                           if start.kind == "event" and end.kind == "readmodel"}
-                for view in {svg.name_of(c) for c in svg.cells if c.kind == "readmodel"}:
+                for s in flow.slices:
+                    if "readmodel" not in s or s["type"] == "stateChange":
+                        continue
+                    view = norm(name_of_slot(s["readmodel"]))
+                    own = {norm(name_of_slot(e)) for e in s.get("events", [])}
                     for event in parsed.elements["readmodel"][next(n for n in parsed.elements["readmodel"]
                                                                    if norm(n) == view)]["on"]:
-                        if norm(event) in recorded:
+                        if norm(event) in own:
+                            skipped += 1
+                            with self.subTest(f"{label} {flow.name}: {event} of its own slice into {view}"):
+                                self.assertNotIn((norm(event), view), arrows)
+                        elif norm(event) in recorded:
                             seen += 1
                             with self.subTest(f"{label} {flow.name}: {event} into {view}"):
                                 self.assertIn((norm(event), view), arrows)
         self.assertGreater(seen, 5)
+        self.assertGreater(skipped, 0)
 
-    def test_the_validators_shows_names_the_read_models_the_picture_draws_with_event_arrows_slice_by_slice(self):
+    def test_the_validators_shows_names_the_read_models_the_picture_draws_slice_by_slice(self):
         seen = 0
         for label, data, stories in valid_models():
             parsed = model.Model(data)
@@ -6330,9 +6445,9 @@ class ReadModelArrowsTest(RenderCase):
                 svg = Svg(render.render_svg(parsed, flow, stories or self.tmp)[0])
                 slices = [sl for sl in validator.slices if sl.flow == k]
                 self.assertEqual(len(slices), len(svg.slice_els), f"{label} {flow.name}")
-                fed = [end for _, start, end in connect(self, svg) if start.kind == "event" and end.kind == "readmodel"]
-                # a dashed link from an earlier box has no event arrow into it, so taking only boxes with one drops it
-                drawn = {svg.slice_of(c): svg.name_of(c) for c in fed}
+                # a read model linked from an earlier box has no box in its slice, one built only on the events its
+                # own slice records has a box and no event arrow into it
+                drawn = {svg.slice_of(c): svg.name_of(c) for c in svg.cells if c.kind == "readmodel"}
                 claimed = {i: norm(validator.shows(sl)) for i, sl in enumerate(slices) if validator.shows(sl)}
                 seen += len(drawn)
                 with self.subTest(f"{label} {flow.name}"):
@@ -6388,9 +6503,10 @@ def arrow_kinds(case, svg):
             "command to event": start.kind == "command" and end.kind == "event",
             "event to read model": start.kind == "event" and end.kind == "readmodel",
             "read model to screen": start.kind == "readmodel" and end.kind == "screen",
-            "event to automation": start.kind == "event" and end.kind == "automation" and not labelled,
-            "event to automation with a wait label": start.kind == "event" and end.kind == "automation" and labelled,
-            "dashed read model to automation": dashed and start.kind == "readmodel" and end.kind == "automation",
+            "dashed read model to automation": dashed and start.kind == "readmodel" and end.kind == "automation"
+            and not labelled,
+            "dashed read model to automation with a wait label": dashed and start.kind == "readmodel"
+            and end.kind == "automation" and labelled,
             "automation to command": start.kind == "automation" and end.kind == "command",
             "dashed copy as a source": start.ref,
             "between slices through the corridor": between_slices(svg, points)}
@@ -6399,7 +6515,7 @@ def arrow_kinds(case, svg):
 
 
 ARROW_KINDS = ("button to command", "command to event", "event to read model", "read model to screen",
-               "event to automation", "event to automation with a wait label", "dashed read model to automation",
+               "dashed read model to automation", "dashed read model to automation with a wait label",
                "automation to command", "dashed copy as a source", "between slices through the corridor")
 
 
@@ -6458,9 +6574,10 @@ class WorkshopRefundButtonTest(RenderCase):
 
 
 class InputColumnLayoutTest(RenderCase):
-    """An automation heard on events in three streams, drawn in a slice of its own so every event is a dashed copy
-    in its column. The inputs step right one at a time, so each arrow into the automation has a channel of its
-    own, and the label of its wait lies beside the rises."""
+    """An automation whose to-do list is built on events in three streams, drawn in a slice of its own so every
+    event is a dashed copy in its column. The inputs step right one at a time, so each arrow into the list has a
+    channel of its own. No arrow runs from an event into the automation: the list's one dashed arrow carries the
+    label of its wait."""
 
     ON = ["Alpha", "Beta", "Gamma"]
 
@@ -6470,6 +6587,7 @@ class InputColumnLayoutTest(RenderCase):
             stateChange("Make beta", command="Make b", event="Beta", stream="Bb"),
             stateChange("Make gamma", command="Make c", event="Gamma", stream="Cc"),
             {"name": "Nudge", "type": "automation",
+             "readmodel": {"name": "Nudges due", "on": self.ON},
              "automation": {"name": "Nudger", "on": self.ON, "wait": {"until": "an hour later"}},
              "command": {"name": "Send nudge"}, "events": [{"name": "Nudged", "stream": "Log"}]}]}
         return self.draw_flow(one_flow_each(data))
@@ -6477,8 +6595,16 @@ class InputColumnLayoutTest(RenderCase):
     def arrows_into_the_automation(self, svg):
         return [(points, end) for points, start, end in connect(self, svg) if end.kind == "automation"]
 
+    def arrows_into_the_list(self, svg):
+        return [(points, end) for points, start, end in connect(self, svg) if end.kind == "readmodel"]
+
     def test_the_inputs_sit_one_step_right_of_each_other_from_the_lowest_lane_up_and_nothing_else_starts_left_of_the_step_after_the_last(self):
         svg = self.automation_on_three_streams()
+
+        with self.subTest("each input has one arrow into the list and none runs from an event into the automation"):
+            self.assertEqual(3, len(self.arrows_into_the_list(svg)))
+            self.assertEqual([], [1 for _, start, end in connect(self, svg)
+                                  if start.kind == "event" and end.kind == "automation"])
 
         inputs = sorted((c for c in svg.cells if c.kind == "event" and svg.name_of(c) in self.ON), key=lambda c: -c.y)
 
@@ -6490,27 +6616,27 @@ class InputColumnLayoutTest(RenderCase):
             rest = [c for c in svg.cells if c not in inputs]
             self.assertGreaterEqual(min(c.x for c in rest), inputs[-1].x + render.DX)
 
-    def test_an_arrow_with_a_wait_label_enters_the_automation_from_the_left_side_horizontally(self):
+    def test_the_one_arrow_with_a_wait_label_enters_the_automation_from_the_left_side_horizontally(self):
         svg = self.automation_on_three_streams()
 
         into = self.arrows_into_the_automation(svg)
 
-        self.assertEqual(3, len(into))
+        self.assertEqual(1, len(into))
         for points, automation in into:
             (x1, y1), (x2, y2) = segments(points)[-1]
             self.assertEqual((automation.x, y1), (x2, y2))
             self.assertLess(x1, x2)
 
-    def test_the_wait_label_ends_beside_the_leftmost_rise_into_the_automation_however_many_events_it_is_heard_on(self):
-        """The leftmost rise is 15 px right of its box and the label ends LAST plus the margin lanes left of
-        that box, which is the most the label may lie from the rise."""
+    def test_the_wait_label_ends_in_the_left_margin_of_the_column_however_many_events_the_list_is_built_on(self):
+        """The label hangs on the one arrow into the automation and ends in the margin left of the column's
+        leftmost box, a lane margin clear of it, left of the rise however far right the list's arrow starts."""
         svg = self.automation_on_three_streams()
         label_end = max(t.x for t in svg.texts if "em-note" in t.classes and t.anchor == "end")
 
-        rise = min(points[0][0] for points, _ in self.arrows_into_the_automation(svg))
+        rise, = [points[0][0] for points, _ in self.arrows_into_the_automation(svg)]
 
         self.assertLess(label_end, rise)
-        self.assertLessEqual(rise - label_end, 15 + render.LAST + render.LANE_DX * render.MARGIN_LANES)
+        self.assertEqual(min(c.x for c in svg.cells) - 8 - render.LANE_DX * (render.MARGIN_LANES - 1), label_end)
 
 
 class ButtonToCommandLayoutTest(RenderCase):

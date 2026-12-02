@@ -1189,14 +1189,28 @@ class _Validator:
                              f"the screen `{name}` shows data, and no stateView slice that shows it comes right before {sl.label}",
                              f"Add a stateView slice before {sl.label} with the readmodel `{name}` shows, "
                              f"built from the events it reads. A screen another system owns gets a view on that system's side")
-            elif sl.type == "automation" and "readmodel" not in sl.raw:
+            elif sl.type == "automation":
                 name = sl.slots.get("automation")
                 found = self.defs["automation"].get(name) if name else None
-                if found and isinstance(found[2], dict) and "on" in found[2]:
+                if not (found and isinstance(found[2], dict) and isinstance(found[2].get("on"), list)):
+                    continue
+                if "readmodel" not in sl.raw:
                     self.add("R15", self.at(sl.raw, "automation", f"{sl.label}.automation"),
                              f"the automation `{name}` reacts to events and reads no to-do list",
                              f"Add `readmodel` to {sl.label}, the to-do list built from the event that adds an item "
                              f"and the one that marks it done")
+                    continue
+                view = self.defs["readmodel"].get(sl.slots.get("readmodel"))
+                built = view[2].get("on") if view and isinstance(view[2], dict) else None
+                if not isinstance(built, list):
+                    continue
+                for event in found[2]["on"]:
+                    if isinstance(event, str) and event in self.defs["event"] and event not in built:
+                        self.add("R15", self.at(sl.raw, "automation", f"{sl.label}.automation"),
+                                 f"the automation `{name}` hears `{event}`, and the read model "
+                                 f"`{sl.slots['readmodel']}` of {sl.label} is not built on it",
+                                 f"An event reaches an automation only through its read model. "
+                                 f"Add `{event}` to the `on` of `{sl.slots['readmodel']}`")
 
     # -- scenarios (R9)
 
@@ -1563,6 +1577,4 @@ class Model:
             events.update(name(e) for e in raw.get("events", []))
             for view in [name(raw["readmodel"])] if "readmodel" in raw else []:
                 events.update(self.elements["readmodel"][view]["on"])
-            if "automation" in raw:
-                events.update(self.elements["automation"][name(raw["automation"])].get("on", []))
         return screens, events

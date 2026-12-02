@@ -3273,6 +3273,41 @@ class ReadBeforeActingTest(ValidatorCase):
 
         self.assertEqual([], self.r15([self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player"}}, listener]))
 
+    def test_an_automation_that_hears_an_event_its_readmodel_is_not_built_on_is_refused(self):
+        listener = {**self.LISTENER, "readmodel": {"name": "Welcomes to send", "on": ["Sign-in request sent"]}}
+        slices = [self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player"}}, listener]
+
+        self.assertEqual(
+            [("slice 3 `Welcome the player`.automation",
+              "the automation `Welcomer` hears `Consent given`, and the read model `Welcomes to send` of "
+              "slice 3 `Welcome the player` is not built on it")],
+            self.r15(slices))
+
+    def test_one_missing_event_is_one_finding_each_and_extra_readmodel_events_are_fine(self):
+        listener = {**self.LISTENER, "automation": {"name": "Welcomer", "on": ["Consent given", "Sign-in request sent"]},
+                    "readmodel": {"name": "Welcomes to send", "on": ["Consent given", "Welcome sent"]}}
+        slices = [self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player"}}, listener]
+
+        self.assertEqual(["the automation `Welcomer` hears `Sign-in request sent`, and the read model "
+                          "`Welcomes to send` of slice 3 `Welcome the player` is not built on it"],
+                         [problem for _, problem in self.r15(slices)])
+
+    def test_an_automation_that_names_an_earlier_readmodel_is_judged_by_that_readmodels_events(self):
+        first = {**self.LISTENER, "name": "First", "readmodel": {"name": "Welcomes to send", "on": ["Consent given"]}}
+        second = {**self.LISTENER, "name": "Second", "automation": {"name": "Second welcomer", "on": ["Consent given"]},
+                  "readmodel": "Welcomes to send", "command": {"name": "Send second welcome"},
+                  "events": [{"name": "Second welcome sent", "stream": "Mail"}]}
+        base = [self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player"}}, first]
+
+        self.assertEqual([], self.r15(base + [second]))
+
+    def test_an_unknown_event_is_left_to_r5_and_gets_no_second_finding(self):
+        listener = {**self.LISTENER, "automation": {"name": "Welcomer", "on": ["Consent giv"]},
+                    "readmodel": {"name": "Welcomes to send", "on": ["Consent given"]}}
+        slices = [self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player"}}, listener]
+
+        self.assertEqual([], self.r15(slices))
+
     def test_a_scheduled_automation_needs_no_readmodel(self):
         sweeper = {**self.LISTENER, "automation": {"name": "Sweeper", "schedule": "0 3 * * *"}}
 

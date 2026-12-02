@@ -75,7 +75,7 @@ flows:
       - name: Ask for another card
         type: automation
         automation: {name: Card retrier, on: [Card declined]}
-        readmodel: Unpaid orders
+        readmodel: {name: Cards to retry, on: [Card declined]}
         command: {name: Request another card}
         events:
           - {name: Another card requested, stream: Payments}

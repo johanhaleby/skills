@@ -37,6 +37,6 @@ slices:
     events: [Order rung up]
   - name: Amount due on the terminal
     type: stateView
-    readmodel: {name: Late view, on: [Order paid]}
+    readmodel: {name: Late view, on: [Order paid, Order rung up]}
     screen: Till
     command: {name: Show amount}

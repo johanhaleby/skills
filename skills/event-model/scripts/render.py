@@ -32,10 +32,12 @@ column per slice in file order, except a stateView and the stateChange right aft
 screen, which share a column and one page. A box a slice names but does not define, another flow's
 included, is drawn again with a dashed outline, except an event or read model an earlier slice of the
 flow defines. That one gets an arrow from the earlier slice's box, through a corridor under the last
-stream lane. No arrow runs left anywhere along its path, since time runs left to right. An automation also hears each dashed copy a later slice draws of an event it records again, so every slice that records the event has an arrow into it. A slice runs from its input
+stream lane. No arrow runs left anywhere along its path, since time runs left to right. A read model also hears each dashed copy a later slice draws of an event it records again, so every slice that records the event has an arrow into it. A slice runs from its input
 events to the read models and the screen, then the automation, the command and the events the
 command records. Every read model has an arrow from each event it is built `on` that is recorded
-before its slice, an automation slice's own read model has a dashed arrow into the automation, and the
+before its slice. An event the slice itself records and its read model is built on gets no box or arrow
+in the read model's column. No arrow runs from an event into an automation, so an automation slice's own read model
+has the only arrow into it, dashed, and the
 arrow into a command sent from a screen leaves the screen's button. Each slice is one
 <g class="em-slice"> group, also where two slices share a column. Each command, event,
 read model, automation and screen box is a focusable <g class="em-el" data-element="<kind>:<name>"> group
@@ -484,7 +486,8 @@ class Builder:
             return [name for name in names if name in self.done or name in own or name not in self.recorded]
 
         def view(value, step, below=None):
-            ons = so_far(self.definition("readmodel", value)["on"])
+            # an event this slice records and its own read model is built on gets no box or arrow here
+            ons = [name for name in so_far(self.definition("readmodel", value)["on"]) if name not in own]
             copies(ons)
             cell = put(self.cell("readmodel", value, step, rank=below))
             hear(ons, cell)
@@ -520,8 +523,6 @@ class Builder:
                     c.slice = 1
         else:
             auto = self.definition("automation", raw["automation"])
-            ons = auto.get("on", [])
-            copies(ons)
             slot = raw.get("readmodel")
             # the slot reaches the command through the automation, which reads it and issues the command
             slot_view = view(slot, 1, below=3.5) if slot and ("readmodel", self.definition("readmodel", slot)["name"]) \
@@ -529,10 +530,11 @@ class Builder:
             au = put(self.cell("automation", raw["automation"], 2))
             cmd = put(self.cell("command", raw["command"], 3))
             events = [put(self.cell("event", e, 4)) for e in raw["events"]]
-            hear(ons, au, wait_label(auto.get("wait")))
+            # an event reaches the automation only through its to-do list, so the one arrow into it is the
+            # list's, and a wait label hangs on that arrow
             if slot:
                 links.append(Link(slot_view or self.defined[("readmodel", self.definition("readmodel", slot)["name"])],
-                                  au, reads=True))
+                                  au, reads=True, label=wait_label(auto.get("wait"))))
             links.append(Link(au, cmd))
             links += [Link(cmd, e) for e in events]
         self.defined.update(((c.kind, c.name), c) for c in cells if not c.ref)
