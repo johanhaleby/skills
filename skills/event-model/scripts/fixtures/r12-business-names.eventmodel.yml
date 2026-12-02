@@ -9,6 +9,7 @@ slices:
       - {name: Order paid, stream: Payments}
   - name: Print the receipt
     type: automation
+    readmodel: {name: Operator to-do, on: [Order paid]}
     automation: {name: Operator, on: [Order paid]}
     command: {name: Print receipt}
     events:

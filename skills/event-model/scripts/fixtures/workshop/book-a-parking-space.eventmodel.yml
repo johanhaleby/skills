@@ -8,7 +8,6 @@ slices:
     screen:
       name: Booking form
       to: Driver
-      shows: [Free spaces]
       asks: [Space, Time slot]
     command:
       name: Book space
@@ -28,7 +27,7 @@ slices:
     type: stateView
     step: {board: Book a parking space, n: 3}
     readmodel: {name: Booking confirmation, on: [Space booked]}
-    screen: {name: Booking receipt, to: Driver, shows: [Space, Time slot]}
+    screen: {name: Booking receipt, to: Driver}
     scenarios:
       - name: A booked space is confirmed
         given:
@@ -38,6 +37,7 @@ slices:
   - name: Remind about the booking
     type: automation
     step: {board: Book a parking space, n: 4}
+    readmodel: {name: Reminder sender to-do, on: [Space booked]}
     automation: {name: Reminder sender, on: [Space booked]}
     command: {name: Send reminder}
     events:

@@ -209,13 +209,13 @@ class RemovedKeysTest(ValidatorCase):
 
         self.assertEqual(1, run.returncode)
         self.assertEqual([
-            f"{path}: line 20, slice 1 `Ring up the order`.command.by: `by` is not a key in a command. "
+            f"{path}: line 19, slice 1 `Ring up the order`.command.by: `by` is not a key in a command. "
             "Use only `name`, `fields`. [R1]",
-            f"{path}: line 22, slice 1 `Ring up the order`.command.commits: `commits` is not a key in a command. "
+            f"{path}: line 21, slice 1 `Ring up the order`.command.commits: `commits` is not a key in a command. "
             "Use only `name`, `fields`. [R1]",
-            f"{path}: line 24, slice 1 `Ring up the order`.command.example: `example` is not a key in a command. "
+            f"{path}: line 23, slice 1 `Ring up the order`.command.example: `example` is not a key in a command. "
             "Use only `name`, `fields`. [R1]",
-            f"{path}: line 29, slice 1 `Ring up the order`.events[1].by: `by` is not a key in a event. "
+            f"{path}: line 28, slice 1 `Ring up the order`.events[1].by: `by` is not a key in a event. "
             "Use only `name`, `stream`, `fields`, `class`. [R1]",
         ], run.lines)
         self.assertEqual("", run.stderr)
@@ -383,7 +383,7 @@ class NamesAreWordsTest(ValidatorCase):
             self.finding(path, "line 7, slice 1 `ZoneActivation.activate`.command", "activateZone"),
             self.finding(path, "line 9, slice 1 `ZoneActivation.activate`.events[1]", "betalaÖrder"),
             self.finding(path, "line 12, slice 2 `Show the zone`.readmodel", "Zones(open)"),
-            self.finding(path, "line 20, slice 3 `Activate by schedule`.automation", "zoneTimer"),
+            self.finding(path, "line 21, slice 3 `Activate by schedule`.automation", "zoneTimer"),
         ], run.lines)
         self.assertEqual("", run.stderr)
 
@@ -559,6 +559,7 @@ class FieldsTest(ValidatorCase):
         data = self.one_slice(command_fields=[{"name": "drink", "type": "string"}],
                               event_fields=[{"name": "drink", "type": "string"}])
         data["slices"].append({"name": "Print the receipt", "type": "automation",
+                               "readmodel": {"name": "Receipts to print", "on": ["Order rung up"]},
                                "automation": {"name": "Receipt printer", "on": ["Order rung up"]},
                                "command": {"name": "Print receipt", "fields": [{"name": "drink", "type": "string"}]},
                                "events": [{"name": "Receipt printed", "stream": "Orders",
@@ -852,6 +853,7 @@ class FieldsTest(ValidatorCase):
         with self.subTest("automation"):
             data = self.one_slice()
             data["slices"].append({"name": "Chase", "type": "automation",
+                                   "readmodel": {"name": "Chase list", "on": ["Order rung up"]},
                                    "automation": {"name": "Chaser", "on": ["Order rung up"], "fields": field},
                                    "command": {"name": "Chase order"},
                                    "events": [{"name": "Order chased", "stream": "Reminders"}]})
@@ -1076,6 +1078,7 @@ def base_model():
              "readmodel": {"name": "Unpaid orders", "on": ["Order rung up"]},
              "screen": {"name": "Card terminal", "to": "Customer"}},
             {"name": "Print the receipt", "type": "automation",
+             "readmodel": {"name": "Receipts to print", "on": ["Order rung up"]},
              "automation": {"name": "Receipt printer", "on": ["Order rung up"]},
              "command": {"name": "Print receipt"},
              "events": [{"name": "Receipt printed", "stream": "Payments"}]},
@@ -1137,7 +1140,7 @@ class TextSlotsTest(ValidatorCase):
         }
         for label, (path, value, problem) in cases.items():
             with self.subTest(label):
-                findings = self.check(put(base_model(), path, value))
+                findings = [f for f in self.check(put(base_model(), path, value)) if f.rule != "R15"]
 
                 self.assertEqual([("R3", problem, "Quote it")], [(f.rule, f.problem, f.fix) for f in findings])
 
@@ -1297,6 +1300,7 @@ def collide_readmodel(data):
 
 def collide_automation(data):
     data["slices"].append({"name": "Second automation", "type": "automation",
+                           "readmodel": {"name": "Second list", "on": ["Order rung up"]},
                            "automation": {"name": "receipt PRINTER", "on": ["Order rung up"]},
                            "command": {"name": "Second command"},
                            "events": [{"name": "Second event", "stream": "Second stream"}]})
@@ -1439,7 +1443,7 @@ class AutomationAndScenarioTest(ValidatorCase):
     def test_a_repeated_unless_is_refused_with_the_name_each_event_once_fix(self):
         path = fixture("wait-unless-repeated")
 
-        self.assert_single_finding(run_validate(path), path, "R6", "line 16",
+        self.assert_single_finding(run_validate(path), path, "R6", "line 17",
                                    "`unless` names `Order paid` more than once", "Name each event once")
 
     def test_a_repeated_then_event_is_refused_with_the_name_each_event_once_fix(self):
@@ -2192,7 +2196,7 @@ class PlaceholderRuleTest(ValidatorCase):
                           "two event names and a scenario then item, each with its own number"):
             self.assertEqual([
                 self.finding(path, 7, "slices[1].screen.name", "TODO screen 1"),
-                self.finding(path, 9, "slices[1].screen.shows[2]", "TODO screen 3"),
+                self.finding(path, 9, "slices[1].screen.asks[2]", "TODO screen 3"),
                 self.finding(path, 11, "slices[1].command.name", "TODO command 1"),
                 self.finding(path, 13, "slices[1].events[1].name", "TODO event 1"),
                 self.finding(path, 14, "slices[1].events[2].name", "TODO event 12"),
@@ -3095,6 +3099,7 @@ class ReadModelEventsFlowForwardTest(ValidatorCase):
 
     def test_r7_a_later_event_an_automation_lists_twice_in_on_is_refused_once(self):
         printer = {"name": "Print the receipt", "type": "automation",
+                   "readmodel": {"name": "Receipts to print", "on": ["Order rung up"]},
                    "automation": {"name": "Receipt printer", "on": ["Order paid", "Order paid"]},
                    "command": {"name": "Print receipt"},
                    "events": [{"name": "Receipt printed", "stream": "Receipts"}]}
@@ -3210,6 +3215,76 @@ class ReadModelEventsFlowForwardTest(ValidatorCase):
         with self.subTest("the read model is not defined"):
             self.assertEqual(["R5"], self.rules(self.model(
                 ("Pay", [self.RING, self.show(["Order rung up"]), {**self.show_again(), "readmodel": "Nope"}]))))
+
+
+class ReadBeforeActingTest(ValidatorCase):
+    """R15: a screen that shows data follows a stateView slice of that screen, and an automation that reacts to
+    events reads a to-do list."""
+
+    VIEW = {"name": "Consent request", "type": "stateView",
+            "readmodel": {"name": "Pending consent", "on": ["Sign-in request sent"]},
+            "screen": {"name": "Consent page", "to": "Player", "shows": ["Game name"]}}
+    ASK = {"name": "Send the request", "type": "stateChange", "screen": {"name": "Start page", "to": "Player"},
+           "command": {"name": "Send sign-in request"},
+           "events": [{"name": "Sign-in request sent", "stream": "Auth"}]}
+    CONSENT = {"name": "Give consent", "type": "stateChange", "screen": "Consent page",
+               "command": {"name": "Give consent"}, "events": [{"name": "Consent given", "stream": "Auth"}]}
+    LISTENER = {"name": "Welcome the player", "type": "automation",
+                "automation": {"name": "Welcomer", "on": ["Consent given"]},
+                "command": {"name": "Send welcome"}, "events": [{"name": "Welcome sent", "stream": "Mail"}]}
+
+    def model(self, slices):
+        return {"eventmodel": 1, "title": "Sign in", "slices": slices}
+
+    def r15(self, slices):
+        return [(f.where.split(", ", 1)[1], f.problem) for f in self.check(self.model(slices)) if f.rule == "R15"]
+
+    def test_a_screen_that_shows_data_without_a_view_before_it_is_refused(self):
+        screen = {**self.CONSENT, "screen": {"name": "Consent page", "to": "Player", "shows": ["Game name"]}}
+
+        self.assertEqual(
+            [("slice 2 `Give consent`.screen", "the screen `Consent page` shows data, and no stateView slice "
+              "that shows it comes right before slice 2 `Give consent`")],
+            self.r15([self.ASK, screen]))
+
+    def test_a_view_of_the_screen_right_before_it_passes(self):
+        self.assertEqual([], self.r15([self.ASK, self.VIEW, self.CONSENT]))
+
+    def test_a_view_of_another_screen_or_one_further_back_does_not_count(self):
+        other = {**self.VIEW, "name": "Other view", "readmodel": {"name": "Other list", "on": ["Sign-in request sent"]},
+                 "screen": {"name": "Other page", "to": "Player"}}
+        with self.subTest("another screen"):
+            self.assertEqual(1, len(self.r15([self.ASK, self.VIEW, other, self.CONSENT])))
+        with self.subTest("a slice between them"):
+            self.assertEqual(1, len(self.r15([self.ASK, self.VIEW, self.ASK | {"name": "Again",
+                "events": [{"name": "Request again", "stream": "Auth"}], "command": {"name": "Resend"}}, self.CONSENT])))
+
+    def test_a_screen_that_shows_nothing_needs_no_view(self):
+        self.assertEqual([], self.r15([self.ASK]))
+
+    def test_an_automation_on_events_without_a_readmodel_is_refused(self):
+        self.assertEqual(
+            [("slice 3 `Welcome the player`.automation",
+              "the automation `Welcomer` reacts to events and reads no to-do list")],
+            self.r15([self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player"}}, self.LISTENER]))
+
+    def test_an_automation_with_a_readmodel_passes(self):
+        listener = {**self.LISTENER, "readmodel": {"name": "Welcomes to send", "on": ["Consent given"]}}
+
+        self.assertEqual([], self.r15([self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player"}}, listener]))
+
+    def test_a_scheduled_automation_needs_no_readmodel(self):
+        sweeper = {**self.LISTENER, "automation": {"name": "Sweeper", "schedule": "0 3 * * *"}}
+
+        self.assertEqual([], self.r15([self.ASK, sweeper]))
+
+    def test_the_finding_reaches_the_command_line_tagged_r15(self):
+        path = self.write_model(self.model([self.ASK, self.CONSENT | {"screen": {"name": "Consent page", "to": "Player", "shows": ["Game name"]}}]))
+
+        run = run_validate(path)
+
+        self.assertEqual(1, run.returncode)
+        self.assertTrue(run.lines[0].endswith("[R15]"), run.lines)
 
 
 if __name__ == "__main__":

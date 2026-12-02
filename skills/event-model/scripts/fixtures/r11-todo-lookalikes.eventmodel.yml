@@ -7,7 +7,7 @@ slices:
     screen:
       name: Todo list
       to: todo
-      shows: [Fix TODO later, Needs TODO, " TODO after a space", TOdO, TODO, TODOS, "TODO: refund flow", "TODO screen", "TODO screen 1a", "TODO screens 1", "TODO Screen 1", "TODO screen 1\n", "TODO command  1", "todo event 1", "TODO event 1 ", TODO actor, TODO menu item]
+      asks: [Fix TODO later, Needs TODO, " TODO after a space", TOdO, TODO, TODOS, "TODO: refund flow", "TODO screen", "TODO screen 1a", "TODO screens 1", "TODO Screen 1", "TODO screen 1\n", "TODO command  1", "todo event 1", "TODO event 1 ", TODO actor, TODO menu item]
     command:
       name: Fix TODO later
     events:

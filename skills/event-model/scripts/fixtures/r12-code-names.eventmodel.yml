@@ -17,6 +17,7 @@ slices:
         then: {zones: 1}
   - name: Activate by schedule
     type: automation
+    readmodel: {name: zoneTimer to-do, on: [betalaÖrder]}
     automation: {name: zoneTimer, on: [betalaÖrder]}
     command: {name: Open zone}
     events:

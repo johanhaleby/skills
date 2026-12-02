@@ -6,7 +6,7 @@ slices:
     screen:
       name: TODO screen 1
       to: Barista
-      shows: [Menu, TODO screen 3]
+      asks: [Menu, TODO screen 3]
     command:
       name: TODO command 1
     events:

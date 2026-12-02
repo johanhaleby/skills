@@ -148,7 +148,21 @@ def run_script(script, *args, python=None, flags=(), env=None):
     return Run(done)
 
 
+WITHOUT_R15 = HERE / "fixtures" / "without-r15.py"
+
+
 def run_render(*args, **kw):
+    """render.py with R15 off, since a layout test draws a box or an arrow and not a whole sign-in. Use
+    run_real_render for a test of the command line itself."""
+    return run_script(WITHOUT_R15, "render.py", *args, **kw)
+
+
+def run_validate_layout(*args, **kw):
+    """The check a layout test makes that its model is valid, with R15 off for the same reason."""
+    return run_script(WITHOUT_R15, "validate.py", *args, **kw)
+
+
+def run_real_render(*args, **kw):
     return run_script(RENDER, *args, **kw)
 
 
@@ -1198,7 +1212,7 @@ class ElementButtonsTest(RenderCase):
         data = {"eventmodel": 1, "title": "Retry", "slices": [
             {"name": "Retry", "type": "automation", "automation": {"name": "Retrier", "on": ["Declined"]},
              "command": {"name": "Charge again"}, "events": [{"name": "Declined", "stream": "Log"}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
         svg = self.draw(data)
         by_cell = {id(c): svg.wrappers[c.index] for c in svg.cells if c.kind != "screen"}
         defined = {by_cell[id(c)].get("data-element") for c in svg.cells if not c.ref and c.kind != "screen"}
@@ -2425,6 +2439,19 @@ def rows_of(nested):
         elif cls == "em-wf-placeholder":
             out[-1][1].append(el)
     return out
+
+
+class ReadBeforeActingTest(RenderCase):
+    def test_the_real_command_refuses_a_screen_with_data_and_no_view_and_writes_nothing(self):
+        data = {"eventmodel": 1, "title": "Sign in", "slices": [
+            stateChange("Consent", screen={"name": "Consent page", "to": "Player", "shows": ["Game name"]})]}
+        out = self.tmp / "drawn.svg"
+
+        run = run_real_render(self.write_model(data), "-o", out)
+
+        self.assertEqual(1, run.returncode, run.stdout + run.stderr)
+        self.assertIn("[R15]", run.stdout)
+        self.assertFalse(out.exists())
 
 
 class ScreenWireframeTest(RenderCase):
@@ -3731,7 +3758,7 @@ class ArrowsTest(RenderCase):
              "automation": {"name": "Reminder", "on": ["Opened"]},
              "command": {"name": "Send reminder"},
              "events": [{"name": "Closed", "stream": "Door"}, {"name": "Opened", "stream": "Log"}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw(data)
 
@@ -3757,7 +3784,7 @@ class ArrowsTest(RenderCase):
              "events": [{"name": "Shipped", "stream": "Shipping"}, {"name": "Packed", "stream": "Shipping"},
                         {"name": "Invoiced", "stream": "Billing"}]}]}
         data = one_flow_each(data)
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw_flow(data)
 
@@ -3859,7 +3886,7 @@ class SharedColumnTest(RenderCase):
 
     def test_a_view_and_the_state_change_after_it_on_one_screen_share_a_column_and_keep_one_group_each(self):
         data = self.pair()
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw(data)
 
@@ -3921,7 +3948,7 @@ class SharedColumnTest(RenderCase):
             {"name": "Show", "type": "stateView", "readmodel": {"name": "Unpaid", "on": ["Rung"]}, "screen": screen},
             {"name": "Show again", "type": "stateView", "readmodel": {"name": "Open", "on": ["Rung"]},
              "screen": "Checkout"}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw(data)
 
@@ -3931,7 +3958,7 @@ class SharedColumnTest(RenderCase):
 
     def test_a_view_and_a_state_change_on_different_screens_do_not_share_a_column(self):
         data = self.pair(change_screen={"name": "Receipt", "to": "Customer", "shows": ["Paid"]})
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw(data)
 
@@ -3971,7 +3998,7 @@ class SharedColumnTest(RenderCase):
     def test_a_view_that_names_the_screen_the_state_change_defines_draws_a_solid_page_with_the_button(self):
         data = self.pair(view_screen="Checkout", change_screen={"name": "Checkout", "to": "Customer",
                                                                 "shows": ["Total"], "asks": ["Card"]})
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw(data)
 
@@ -3995,7 +4022,7 @@ class SharedColumnTest(RenderCase):
                  "command": {"name": "Settle order"}, "events": ["Order paid"]},
                 {"name": "List again", "type": "stateView", "readmodel": "Paid orders",
                  "screen": {"name": "Paid list again", "to": "Staff"}}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw_flow(data)
 
@@ -4864,7 +4891,7 @@ class FlowOrderTest(RenderCase):
             {"name": "Loop", "slices": [
                 {"name": "Again", "type": "automation", "automation": {"name": "Looper", "on": ["Ticked"]},
                  "command": {"name": "Tick again"}, "events": ["Ticked"]}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw_flow(data)
 
@@ -5077,7 +5104,7 @@ class CorridorTest(RenderCase):
             {"name": "Nudge", "type": "automation",
              "automation": {"name": "Nudger", "on": ["Started"], "wait": {"until": "a long reason to wait " * 60}},
              "command": {"name": "Nudge"}, "events": [{"name": "Nudged", "stream": "Notifications"}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw(data)
 
@@ -5175,7 +5202,7 @@ class CorridorTest(RenderCase):
             {"name": "Show", "slices": [
                 {"name": "List", "type": "stateView", "readmodel": {"name": "Paid orders", "on": ["Paid"]},
                  "screen": {"name": "Paid list", "to": "Staff"}}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw_flow(data)
 
@@ -5190,7 +5217,7 @@ class CorridorTest(RenderCase):
             {"name": "Retry", "type": "automation", "automation": {"name": "Retrier", "schedule": "0 * * * *"},
              "readmodel": {"name": "Declined orders", "on": ["Declined"]},
              "command": {"name": "Charge again"}, "events": [{"name": "Declined", "stream": "Log"}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         svg = self.draw(data)
 
@@ -5321,7 +5348,7 @@ class WaitAndScheduleTest(RenderCase):
                             "wait": {"until": until, "unless": ["Opened", "Closed"]}},
              "command": {"name": "Send reminder"},
              "events": [{"name": "Opened", "stream": "Log"}, {"name": "Closed", "stream": "Log"}]}]}
-        self.assertEqual(0, run_validate(self.write_model(data)).returncode)
+        self.assertEqual(0, run_validate_layout(self.write_model(data)).returncode)
 
         self.assert_wait_label_stays_inside(data, until)
 
@@ -6198,7 +6225,7 @@ class WorkshopStepsRenderTest(RenderCase):
                           "5. Driver cancels Booking in Parking app"], svg.column_notes())
         self.assertEqual({"screen:Booking form", "screen:Booking receipt", "command:Book space",
                           "command:Send reminder", "command:Cancel booking", "event:Space booked",
-                          "event:Reminder sent", "event:Booking cancelled", "readmodel:Booking confirmation",
+                          "event:Reminder sent", "event:Booking cancelled", "readmodel:Booking confirmation", "readmodel:Reminder sender to-do",
                           "automation:Reminder sender"}, {g.get("data-element") for g in svg.stickies()})
 
     # -- a slice without a step is refused

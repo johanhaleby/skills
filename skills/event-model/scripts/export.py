@@ -17,7 +17,7 @@ UNSUPPORTED = ("UNSUPPORTED: export checks its document with jsonschema and no i
 EPILOG = """\
 Writes <stem>.eventmodel.json beside MODEL (order-coffee.eventmodel.yml gives
 order-coffee.eventmodel.json), or at -o OUT, replacing a file already there. MODEL is validated
-first with the rules R1 to R14. An invalid model prints the validator's findings, writes nothing
+first with the rules R1 to R15. An invalid model prints the validator's findings, writes nothing
 and exits 1.
 
 The document follows the eventmodelschema copy kept in references/eventmodelschema/ and is

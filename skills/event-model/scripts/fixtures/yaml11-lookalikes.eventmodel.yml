@@ -13,6 +13,7 @@ slices:
         then: [Yes]
   - name: Remind later
     type: automation
+    readmodel: {name: Reminder list, on: [Yes]}
     automation:
       name: Reminder
       on: [Yes]

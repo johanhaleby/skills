@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check an event model against the rules R1 to R14 in references/event-model.md."""
+"""Check an event model against the rules R1 to R15 in references/event-model.md."""
 import argparse
 import sys
 from pathlib import Path

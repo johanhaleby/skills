@@ -17,6 +17,7 @@ slices:
     screen: Kasse Ø
   - name: Erinnerung
     type: automation
+    readmodel: {name: Mahnung 督促 to-do, on: [Bestellt]}
     automation: {name: Mahnung 督促, on: [Bestellt]}
     command: {name: Mahne}
     events:

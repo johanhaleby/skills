@@ -12,7 +12,6 @@ slices:
     screen:
       name: Till
       to: Barista
-      shows: [Menu]
       asks: [Drink, Size]
     command:
       name: Ring up order
@@ -62,6 +61,7 @@ slices:
   - name: Print the receipt
     type: automation
     step: {board: Order coffee, n: 4}
+    readmodel: {name: Receipt printer to-do, on: [Order paid]}
     automation: {name: Receipt printer, on: [Order paid]}
     command: {name: Print receipt}
     events:

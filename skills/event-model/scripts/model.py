@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Load, validate and read an event model written in the event-model YAML format.
 
-The format and the rules R1 to R14 are in references/event-model.md. This module has no
+The format and the rules R1 to R15 are in references/event-model.md. This module has no
 command line. validate.py is the one that prints findings.
 
 PyYAML is imported lazily, so importing this module needs the standard library only. load()
@@ -727,6 +727,7 @@ class _Validator:
             self.add("R1", self.at(data, None, "top level"), "no `slices` or `flows` at the top level",
                      "Add `slices`, or `flows` for a model of more than one flow")
         self.resolve()
+        self.read_before()
         self.data_completeness()
         for sl in self.slices:
             if isinstance(sl.raw.get("scenarios"), list) and sl.type:
@@ -1170,6 +1171,32 @@ class _Validator:
                                  f"the last slice of its flow that shows `{view}`",
                                  f"Time runs left to right, so drop `{event}` from `on`, or show `{view}` "
                                  f"again in a stateView slice after {recorder.label}")
+
+    def read_before(self):
+        """R15: a screen that shows data is preceded by the stateView slice that shows it, and an automation
+        started by events reads a to-do list readmodel."""
+        for sl in self.slices:
+            if sl.type == "stateChange":
+                name = sl.slots.get("screen")
+                found = self.defs["screen"].get(name) if name else None
+                shows = found[2].get("shows") if found else None
+                if not (isinstance(shows, list) and shows):
+                    continue
+                before = self.slices[sl.index - 1] if sl.index else None
+                if not (before and before.flow == sl.flow and before.type == "stateView"
+                        and before.slots.get("screen") == name):
+                    self.add("R15", self.at(sl.raw, "screen", f"{sl.label}.screen"),
+                             f"the screen `{name}` shows data, and no stateView slice that shows it comes right before {sl.label}",
+                             f"Add a stateView slice before {sl.label} with the readmodel `{name}` shows, "
+                             f"built from the events it reads. A screen another system owns gets a view on that system's side")
+            elif sl.type == "automation" and "readmodel" not in sl.raw:
+                name = sl.slots.get("automation")
+                found = self.defs["automation"].get(name) if name else None
+                if found and isinstance(found[2], dict) and "on" in found[2]:
+                    self.add("R15", self.at(sl.raw, "automation", f"{sl.label}.automation"),
+                             f"the automation `{name}` reacts to events and reads no to-do list",
+                             f"Add `readmodel` to {sl.label}, the to-do list built from the event that adds an item "
+                             f"and the one that marks it done")
 
     # -- scenarios (R9)
 

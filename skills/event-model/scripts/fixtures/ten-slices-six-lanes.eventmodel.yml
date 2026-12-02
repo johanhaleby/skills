@@ -11,7 +11,6 @@ slices:
     screen:
       name: Till
       to: Barista
-      shows: [Menu, Today's specials]
       asks: [Drink, Size, Milk]
     command:
       name: Ring up order
@@ -33,6 +32,7 @@ slices:
 
   - name: Print the receipt
     type: automation
+    readmodel: {name: Receipt printer to-do, on: [Order paid]}
     automation: {name: Receipt printer, on: [Order paid]}
     command: {name: Print receipt}
     events:
@@ -80,7 +80,7 @@ slices:
 
   - name: Close the day
     type: stateChange
-    screen: {name: Day close, to: Barista, shows: [Takings], asks: [Counted cash]}
+    screen: {name: Day close, to: Barista, asks: [Counted cash]}
     command: {name: Close the day}
     events:
       - {name: Day closed, stream: Orders}

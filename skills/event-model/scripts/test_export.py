@@ -696,6 +696,7 @@ class AutomationMappingTest(ExportCase):
                 "automationId": "reminder-sender",
                 "triggerEventIds": ["order-rung-up"],
                 "delay": {"at": "ten minutes later"},
+                "readModelId": "reminder-list",
                 "commandId": "send-reminder",
                 "resultEventIds": ["reminder-sent"],
             }, without_scenarios(slice_))
@@ -709,12 +710,14 @@ class AutomationMappingTest(ExportCase):
         with self.subTest("the delay holds at and cancelledByEventIds"):
             self.assertEqual({"at": "ten minutes later", "cancelledByEventIds": ["order-paid", "order-cancelled"]},
                              slice_["delay"])
-        with self.subTest("the trigger is there and the slice has no schedule and no readmodel"):
+        with self.subTest("the trigger is there, the slice reads its to-do list and has no schedule"):
             self.assertEqual(["order-rung-up"], slice_["triggerEventIds"])
-            self.assertEqual(set(), {"schedule", "readModelId"} & set(slice_))
-        with self.subTest("a model with an automation and no state view has the automations registry and no readModels"):
+            self.assertEqual("reminder-list", slice_["readModelId"])
+            self.assertNotIn("schedule", slice_)
+        with self.subTest("the automations registry and the to-do list read model are exported"):
             self.assertEqual({"reminder-sender": {"name": "Reminder sender"}}, doc["automations"])
-            self.assertNotIn("readModels", doc)
+            self.assertEqual({"reminder-list": {"name": "Reminder list", "builtFromEventIds": ["order-rung-up"]}},
+                             doc["readModels"])
         with self.subTest("the description is exported"):
             self.assertEqual("An automation that waits for a payment and gives up when it arrives "
                              "or the order is cancelled.", doc["description"])

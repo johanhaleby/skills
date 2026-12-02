@@ -10,7 +10,6 @@ flows:
         screen:
           name: Till
           to: Barista
-          shows: [Menu]
           asks: [Drink, Size]
         command:
           name: Ring up order
@@ -27,7 +26,7 @@ flows:
       - name: Amount due on the terminal
         type: stateView
         readmodel: {name: Unpaid orders, on: [Order rung up]}
-        screen: {name: Card terminal, to: Customer, shows: [Amount due]}
+        screen: {name: Card terminal, to: Customer}
         scenarios:
           - name: A rung up order is due
             given:
@@ -49,6 +48,7 @@ flows:
 
       - name: Print the receipt
         type: automation
+        readmodel: {name: Receipt printer to-do, on: [Order paid]}
         automation: {name: Receipt printer, on: [Order paid]}
         command: {name: Print receipt}
         events:

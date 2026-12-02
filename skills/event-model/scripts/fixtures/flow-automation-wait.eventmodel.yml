@@ -10,6 +10,7 @@ slices:
       - {name: Order rung up, stream: Orders, class: OrderRungUpEvent}
   - name: Send a reminder
     type: automation
+    readmodel: {name: Reminder list, on: [Order rung up]}
     automation:
       name: Reminder sender
       on: [Order rung up]

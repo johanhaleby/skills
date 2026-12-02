@@ -8,7 +8,6 @@ slices:
     screen:
       name: Incoming call
       to: Approving agent
-      shows: [Caller's phone number]
       asks: [Driver account, Charge]
     command: {name: Log call}
     events:
@@ -24,7 +23,6 @@ slices:
     screen:
       name: Dispute form
       to: Approving agent
-      shows: [Driver account, Charge]
       asks: [Reason]
     command: {name: Open dispute}
     events:
@@ -37,6 +35,7 @@ slices:
   - name: Pull the session log
     type: automation
     step: {board: Story, n: 3}
+    readmodel: {name: Session log fetcher to-do, on: [Dispute opened]}
     automation: {name: Session log fetcher, on: [Dispute opened]}
     command: {name: Attach session log}
     events:
@@ -67,6 +66,7 @@ slices:
   - name: Hand the payout to Finance
     type: automation
     step: {board: Story, n: 5}
+    readmodel: {name: Payout handover to-do, on: [Refund approved]}
     automation: {name: Payout handover, on: [Refund approved]}
     command: {name: Request payout}
     events:
@@ -111,6 +111,7 @@ slices:
   - name: Bank confirms to the driver
     type: automation
     step: {board: Story, n: 9}
+    readmodel: {name: Bank confirmation listener to-do, on: [Money transferred]}
     automation: {name: Bank confirmation listener, on: [Money transferred]}
     command: {name: Record transfer confirmation}
     events:

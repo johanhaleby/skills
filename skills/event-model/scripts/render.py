@@ -23,7 +23,7 @@ order-coffee.eventmodel.scenarios.svg. A model with `flows` puts the flow's id b
 instead, order-coffee.eventmodel.pay-by-card.svg and
 order-coffee.eventmodel.pay-by-card.scenarios.svg for the flow `Pay by card`. When OUT does not
 end in .svg, the parts go after OUT, OUT.pay-by-card.svg. MODEL is validated first with the
-rules R1 to R14. An invalid model prints the validator's findings, writes nothing and exits 1.
+rules R1 to R15. An invalid model prints the validator's findings, writes nothing and exits 1.
 No picture is written when any of the paths is the model or a symbolic link.
 
 Lanes come from the flow, top to bottom: one per screen actor, Automations, Commands and views, one
