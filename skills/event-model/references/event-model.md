@@ -77,7 +77,7 @@ Every mapping takes only the keys below. Required keys are in bold.
 
 A slot (`screen`, `command`, each item of `events`, `readmodel`, `automation`) holds either a definition, a mapping with `name`, or a reference, a string naming an element of that kind defined in another slice, in the same flow or another one. `on`, `unless` and scenario entries are always references.
 
-A command takes what it needs from the screen that sends it or from the automation that sends it, so a command never names a read model. The person reads the read model on the screen, so a `stateView` slice that shows it goes right before the `stateChange` slice on the same screen. A screen that lists anything under `shows` needs that slice, and R15 reports the screen without it. A screen another system owns, like Google's consent page, gets a view on that system's side. The `stateView` slice names the read model that system builds from the events it records, and the next slice sends the command from the same screen. An automation reads its read model through its slice's `readmodel`. A command's `reads`, which once said this, is an R1 finding.
+A command takes what it needs from the screen that sends it or from the automation that sends it, so a command never names a read model. The person reads the read model on the screen, so a `stateView` slice that shows it goes right before the `stateChange` slice on the same screen. A screen that lists anything under `shows` needs that slice, and R15 reports the screen without it. An automation reads its read model through its slice's `readmodel`. A command's `reads`, which once said this, is an R1 finding.
 
 The model says what happens in the business's words. Which code does it belongs to the change that builds it, so keep that mapping with the change, not in the model. The element keys `by`, `commits` and `example` that once held it are R1 findings.
 
@@ -226,11 +226,15 @@ In the method, a processor never reads an event. It works through its to-do list
 
 In the example, Order paid adds an item to Receipts to print and Receipt printed removes it, so the list drains. The Receipt printer reads it and sends Print receipt. A processor that only polls its list is an automation with a `schedule`, and it needs no `readmodel`. An automation `on` an event always has a `readmodel`, even when it only listens. Its list holds one item per event it reacts to, so the picture runs event, read model, automation, command, and no arrow leaves an event for the automation. R15 reports an automation `on` events with no `readmodel`.
 
-## Translation
-
-When the change talks to a system outside it, such as Google for a sign-in, the model follows the translation pattern. Our automation sends a command out, and its to-do list holds the requests waiting to go. The outside system's reply comes back as an external event in the lane named by its `stream`, which holds external events only. A `stateView` or automation slice builds a read model on that event, and a following command records an event of ours, so the reply is translated into our own words through a view. Do not model the outside system's own screens, read models or commands as if they were ours. R15 still holds for a screen of theirs that shows data, like Google's consent page. That page is drawn as a screen with a `stateView` slice before it, and no other part of that system is drawn.
-
 The picture shows no component names. A box holds the element's name, a scheduled automation also its `cron` line and a published event also its `class`.
+
+## Outside systems
+
+The model covers our system. A system outside it, such as Google for a sign-in, appears only where it meets ours, through the method's automation and translation patterns, so its lane holds its external events and nothing else.
+
+- **Going out.** An automation works through a to-do list of requests waiting to go and sends the command to the outside system. The slice's `events` are what comes back, the outside system's reply, an event whose `stream` names that system. A field of the reply that only the outside system knows is `generated: true`, so R13 passes.
+- **Coming back.** A read model built on that external event is the translation's view. A following automation or `stateChange` slice reads it and records an event of ours, in our words and our stream, so the rest of the model and its scenarios reason over our facts.
+- **Inside the outside system.** What happens there, such as a person approving on Google's consent page, reaches the model only as its external event. A story sentence that happens there links its `step` to the slice that records that event. The model draws our screens, read models and commands only, and a scenario tests what our system does with the reply.
 
 ## Published events
 
@@ -267,7 +271,7 @@ Inside a slice the boxes run left to right in the order information moves throug
 The model decides every arrow, so nothing in the YAML declares one:
 
 - Each event in a read model's `on` that is recorded before the read model's slice or in it has an arrow into the read model.
-- An event reaches a read model or a screen only through a read model, and one event may feed several read models, each for its own screen or automation.
+- An event reaches a screen or an automation only through a read model, and one event may feed several read models, each for its own screen or automation.
 - No arrow runs from an event into an automation. In an automation slice, the slice's own `readmodel` has the one dashed arrow into the automation, labelled with the automation's `wait` text, and none into the command, because the automation reads it before it sends the command.
 - An event the slice records and its own `readmodel` is built on gets no box or arrow in the read model's column. The event shows once, under the command that records it. The list drains in a later slice that shows it again, or in its scenario.
 - The screen's button has an arrow into the command, and in a `stateView` the read model has one into the screen.

@@ -1188,7 +1188,7 @@ class _Validator:
                     self.add("R15", self.at(sl.raw, "screen", f"{sl.label}.screen"),
                              f"the screen `{name}` shows data, and no stateView slice that shows it comes right before {sl.label}",
                              f"Add a stateView slice before {sl.label} with the readmodel `{name}` shows, "
-                             f"built from the events it reads. A screen another system owns gets a view on that system's side")
+                             f"built from the events it reads. A screen an outside system owns is left out, as the Outside systems section says")
             elif sl.type == "automation":
                 name = sl.slots.get("automation")
                 found = self.defs["automation"].get(name) if name else None
