@@ -1,0 +1,18 @@
+eventmodel: 1
+title: Order coffee
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+  - name: Amount due on the terminal
+    type: stateView
+    readmodel: {name: Unpaid orders, on: [Order rung up]}
+    screen: {name: Card terminal, to: Customer, shows: [Amount due]}
+    scenarios:
+      - name: A rung up order is due
+        given:
+          - {Order rung up: {order: 17, amount: 38}}
+        then: {}

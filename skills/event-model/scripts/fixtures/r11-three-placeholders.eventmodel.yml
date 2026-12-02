@@ -1,0 +1,9 @@
+eventmodel: 1
+title: Three place holders
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: TODO screen 1, to: Barista}
+    command: {name: TODO command 1}
+    events:
+      - {name: TODO event 1, stream: Orders}

@@ -1,0 +1,13 @@
+eventmodel: 1
+title: Take a payment
+slices:
+  - name: Pay
+    type: stateChange
+    screen: {name: Card terminal, to: Customer}
+    command: {name: Pay order}
+    events:
+      - {name: Order paid, stream: Payments}
+    scenarios:
+      - name: A card is accepted
+        when: Pay order
+        then: [Order paid, Order paid]

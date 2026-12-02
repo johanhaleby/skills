@@ -1,0 +1,37 @@
+eventmodel: 1
+title: Remind about an unpaid order
+description: An automation that waits for a payment and gives up when it arrives or the order is cancelled.
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders, class: OrderRungUpEvent}
+  - name: Send a reminder
+    type: automation
+    automation:
+      name: Reminder sender
+      on: [Order rung up]
+      wait:
+        until: ten minutes later
+        unless: [Order paid, Order cancelled]
+    command: {name: Send reminder}
+    events:
+      - {name: Reminder sent, stream: Notifications}
+    scenarios:
+      - name: An unpaid order gets a reminder
+        given: [Order rung up]
+        then: [Reminder sent]
+  - name: Take the payment
+    type: stateChange
+    screen: Till
+    command: {name: Take payment}
+    events:
+      - {name: Order paid, stream: Orders, class: OrderPaidIntegrationEvent}
+  - name: Cancel the order
+    type: stateChange
+    screen: Till
+    command: {name: Cancel order}
+    events:
+      - {name: Order cancelled, stream: Orders}

@@ -1,0 +1,17 @@
+eventmodel: 1
+title: Send a fine
+slices:
+  - name: Print the notice
+    type: stateChange
+    step: {board: Dispatch a parking fine, n: 3}
+    screen: {name: Fine desk, to: Clerk}
+    command: {name: Print notice}
+    events:
+      - {name: Notice printed, stream: Fines}
+  - name: Mail the notice
+    type: stateChange
+    step: {board: Dispatch a parking fine, n: 5}
+    screen: Fine desk
+    command: {name: Mail notice}
+    events:
+      - {name: Notice mailed, stream: Fines}

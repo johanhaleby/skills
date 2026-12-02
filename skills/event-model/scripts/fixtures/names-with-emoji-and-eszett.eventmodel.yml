@@ -1,0 +1,14 @@
+eventmodel: 1
+title: Straße ☕ café
+description: Café 🎉 für Gäste
+slices:
+  - name: Brew ☕ coffee
+    type: stateChange
+    screen: {name: Café 🎉, to: Gäst 🙂}
+    command: {name: 🎉 Naïve brew}
+    events:
+      - {name: Straße 🚚 sent, stream: Zahlung ⚡}
+    scenarios:
+      - name: A ☕ is brewed
+        when: {🎉 Naïve brew: {drink: Crème brûlée 🍮}}
+        then: [Straße 🚚 sent]

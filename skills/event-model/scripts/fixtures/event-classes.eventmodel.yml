@@ -1,0 +1,16 @@
+eventmodel: 1
+title: Pay for an order
+description: Events published with a domain class or an integration class, and one named only in the model.
+slices:
+  - name: Pay by card
+    type: stateChange
+    screen: {name: Card terminal, to: Customer}
+    command: {name: Pay order}
+    events:
+      - {name: Order paid, stream: Orders, class: OrderPaidEvent}
+      - {name: Payment confirmed, stream: Payments, class: PaymentConfirmedIntegrationEvent}
+      - {name: Receipt requested, stream: Orders}
+    scenarios:
+      - name: A paid order is confirmed
+        given: [Order paid]
+        then: [Payment confirmed, Receipt requested]

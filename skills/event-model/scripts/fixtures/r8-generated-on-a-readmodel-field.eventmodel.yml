@@ -1,0 +1,23 @@
+eventmodel: 1
+title: Ring up a coffee
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command:
+      name: Ring up order
+      fields:
+        - {name: drink, type: string}
+    events:
+      - name: Order rung up
+        stream: Orders
+        fields:
+          - {name: drink, type: string}
+  - name: Unpaid orders on the till
+    type: stateView
+    screen: Till
+    readmodel:
+      name: Unpaid orders
+      on: [Order rung up]
+      fields:
+        - {name: drink, type: string, generated: true}

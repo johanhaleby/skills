@@ -1,0 +1,13 @@
+eventmodel: 1
+title: T
+slices:
+  - name: A
+    type: stateChange
+    colour: red
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up}
+    events:
+      - {name: Rung up, stream: Orders}
+    scenarios:
+      - name: S
+        then: []

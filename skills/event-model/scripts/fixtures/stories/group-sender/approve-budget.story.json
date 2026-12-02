@@ -1,0 +1,15 @@
+{
+  "title": "Approve a budget",
+  "actors": [
+    { "name": "Committee", "icon": "Group" },
+    { "name": "Staff", "icon": "Group" },
+    { "name": "Auditor", "icon": "Person" },
+    { "name": "Ledger", "icon": "System" }
+  ],
+  "sentences": [
+    { "n": 1, "from": "Committee", "verb": "approves", "object": { "name": "Budget", "icon": "Document" }, "prep": "in", "to": "Ledger" },
+    { "n": 2, "from": "Committee", "verb": "informs", "object": { "name": "Decision", "icon": "Email" }, "prep": "of", "to": "Staff" },
+    { "n": 3, "from": "Auditor", "verb": "reviews", "object": { "name": "Entries", "icon": "Euro" }, "prep": "in", "to": "Ledger" },
+    { "n": 4, "from": "Ledger", "verb": "reports", "object": { "name": "Balance", "icon": "Receipt" }, "prep": "to", "to": "Committee" }
+  ]
+}

@@ -1,0 +1,23 @@
+eventmodel: 1
+title: Smørrebrød og 注文
+slices:
+  - name: Straße 通り
+    type: stateChange
+    screen: {name: Kasse Ø, to: Gæst 客}
+    command: {name: Bestelle ß}
+    events:
+      - {name: Bestellt, stream: Zahlungen 支払い}
+    scenarios:
+      - name: Weiße Bestellung 注文
+        when: Bestelle ß
+        then: [Bestellt]
+  - name: Übersicht
+    type: stateView
+    readmodel: {name: Offene Bestellungen, on: [Bestellt]}
+    screen: Kasse Ø
+  - name: Erinnerung
+    type: automation
+    automation: {name: Mahnung 督促, on: [Bestellt]}
+    command: {name: Mahne}
+    events:
+      - {name: Gemahnt, stream: Zahlungen 支払い}

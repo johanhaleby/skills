@@ -1,0 +1,16 @@
+eventmodel: 1
+title: Ring up a coffee
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command:
+      name: Ring up order
+      fields:
+        - {name: drink, type: string}
+    events:
+      - name: Order rung up
+        stream: Orders
+        fields:
+          - {name: drink, type: string}
+          - {name: size, type: string}

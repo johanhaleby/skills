@@ -1,0 +1,18 @@
+eventmodel: 1
+title: Take a payment
+flows:
+  - name: Pay
+    slices:
+      - name: Pay a due order
+        type: automation
+        automation: {name: Payment collector, schedule: "0 * * * *"}
+        readmodel: Unpaid orders
+        command: {name: Pay order}
+        events:
+          - {name: Order paid, stream: Payments}
+  - name: Show the amount due
+    slices:
+      - name: Amount due on the terminal
+        type: stateView
+        readmodel: {name: Unpaid orders, on: [Order paid]}
+        screen: {name: Card terminal, to: Customer}

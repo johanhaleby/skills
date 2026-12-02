@@ -1,0 +1,19 @@
+eventmodel: 1
+title: Remind about an unpaid order
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+      - {name: Order paid, stream: Orders}
+  - name: Send a reminder
+    type: automation
+    automation:
+      name: Reminder sender
+      on: [Order rung up]
+      wait: {until: ten minutes later, unless: [Order paid, Order paid]}
+    command: {name: Send reminder}
+    events:
+      - {name: Reminder sent, stream: Notifications}

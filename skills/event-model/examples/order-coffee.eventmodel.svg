@@ -1,0 +1,198 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1198 922" role="group" aria-labelledby="order-coffee-title order-coffee-desc">
+<title id="order-coffee-title">Order coffee</title>
+<desc id="order-coffee-desc">The counter once the till records orders as events. Event model with 4 slices in 6 lanes: Barista, Customer, Automations, Commands and views, Orders, Payments.</desc>
+<defs><marker id="order-coffee-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="em-arrow" d="M0 0L8 4L0 8z"/></marker></defs>
+<style>
+.em-bg{fill:var(--surface,#fcfcfb)}
+.em-lane-a{fill:var(--surface,#fcfcfb)}
+.em-lane-b{fill:var(--panel-2,#f4f4f2)}
+.em-sep{stroke:var(--line,#dcdcd6);stroke-width:1}
+.em-event{fill:var(--em-event-fill,#FFD9A6);stroke:var(--em-event-line,#E8890C);stroke-width:1.5}
+.em-event-made{fill:var(--em-event-made-fill,#FFF0DC)}
+.em-event-band{fill:var(--em-event-line,#E8890C)}
+.em-badge{fill:var(--panel,#ffffff);stroke:var(--em-event-line,#E8890C);stroke-width:1}
+.em-badge-text{fill:var(--ink,#0b0b0b);font-size:11px;font-weight:700;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-readmodel{fill:var(--em-readmodel-fill,#CFF2D2);stroke:var(--em-readmodel-line,#2E9E4B);stroke-width:1.5}
+.em-command{fill:var(--em-command-fill,#CFE6FF);stroke:var(--em-command-line,#2F80ED);stroke-width:1.5}
+.em-automation{fill:var(--em-automation-fill,#E6D9FA);stroke:var(--em-automation-line,#8E5CD9);stroke-width:1.5}
+.em-automation-ring{stroke:var(--ink-3,#78776f);stroke-width:1.5}
+.em-error{fill:var(--panel,#ffffff);stroke:var(--ink,#0b0b0b);stroke-width:1.5}
+.em-screen{fill:var(--em-paper,#ffffff);stroke:var(--line,#dcdcd6);stroke-width:1.5}
+.em-key-ref{fill:var(--panel,#ffffff);stroke:var(--ink-3,#78776f);stroke-width:1.5}
+.em-ref{stroke-dasharray:5 3}
+.em-wf-title{fill:var(--em-chrome,#f4f4f2)}
+.em-wf-dot{fill:var(--ink-3,#78776f)}
+.em-wf-address{fill:var(--em-paper,#ffffff);stroke:var(--line,#dcdcd6);stroke-width:1}
+.em-wf-placeholder{fill:var(--em-placeholder,#d6d6cf)}
+.em-wf-input{fill:var(--panel,#ffffff);stroke:var(--ink-3,#78776f);stroke-width:1}
+.em-wf-button{fill:var(--em-button-fill,#2468c4)}
+.em-edge{stroke:var(--ink-3,#78776f);stroke-width:1.5;stroke-linejoin:round}
+.em-edge-reads{stroke-dasharray:4 3}
+.em-arrow{fill:var(--ink-3,#78776f)}
+.em-gear{fill:var(--ink-3,#78776f);fill-rule:evenodd}
+.em-timeline{stroke:var(--ink-3,#78776f);stroke-width:1.5}
+.em-name{fill:var(--ink,#0b0b0b);font-size:14px;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-head{fill:var(--ink,#0b0b0b);font-size:14px;font-weight:600;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-lane-label{fill:var(--ink-2,#52514e);font-size:14px;font-weight:600;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-sub{fill:var(--ink-2,#52514e);font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.em-note{fill:var(--ink-2,#52514e);font-size:11px;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-wf-heading{fill:var(--ink,#0b0b0b);font-size:14px;font-weight:600;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-wf-url{fill:var(--ink-2,#52514e);font-size:11px;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-wf-text{fill:var(--ink-2,#52514e);font-size:11px;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-wf-label{fill:var(--ink-2,#52514e);font-size:11px;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.em-wf-btn{fill:var(--em-button-text,#ffffff);font-size:14px;font-weight:600;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .em-bg{fill:var(--surface,#1a1a19)}:root:not([data-theme="light"]) .em-lane-a{fill:var(--surface,#1a1a19)}:root:not([data-theme="light"]) .em-lane-b{fill:var(--panel-2,#2b2b29)}:root:not([data-theme="light"]) .em-sep{stroke:var(--line,#3a3a37)}:root:not([data-theme="light"]) .em-event{fill:var(--em-event-fill,#4A2F0F);stroke:var(--em-event-line,#F0A24A)}:root:not([data-theme="light"]) .em-event-made{fill:var(--em-event-made-fill,#2E2416)}:root:not([data-theme="light"]) .em-event-band{fill:var(--em-event-line,#F0A24A)}:root:not([data-theme="light"]) .em-badge{fill:var(--panel,#222221);stroke:var(--em-event-line,#F0A24A)}:root:not([data-theme="light"]) .em-badge-text{fill:var(--ink,#ffffff)}:root:not([data-theme="light"]) .em-readmodel{fill:var(--em-readmodel-fill,#113A1F);stroke:var(--em-readmodel-line,#5FCF7C)}:root:not([data-theme="light"]) .em-command{fill:var(--em-command-fill,#10304F);stroke:var(--em-command-line,#6FB3FF)}:root:not([data-theme="light"]) .em-automation{fill:var(--em-automation-fill,#2D1F4A);stroke:var(--em-automation-line,#B48CF5)}:root:not([data-theme="light"]) .em-automation-ring{stroke:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-error{fill:var(--panel,#222221);stroke:var(--ink,#ffffff)}:root:not([data-theme="light"]) .em-screen{fill:var(--em-paper,#34342f);stroke:var(--line,#3a3a37)}:root:not([data-theme="light"]) .em-key-ref{fill:var(--panel,#222221);stroke:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-wf-title{fill:var(--em-chrome,#262624)}:root:not([data-theme="light"]) .em-wf-dot{fill:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-wf-address{fill:var(--em-paper,#34342f);stroke:var(--line,#3a3a37)}:root:not([data-theme="light"]) .em-wf-placeholder{fill:var(--em-placeholder,#4c4c47)}:root:not([data-theme="light"]) .em-wf-input{fill:var(--panel,#222221);stroke:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-wf-button{fill:var(--em-button-fill,#2a6dc9)}:root:not([data-theme="light"]) .em-edge{stroke:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-arrow{fill:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-gear{fill:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-timeline{stroke:var(--ink-3,#96958c)}:root:not([data-theme="light"]) .em-name{fill:var(--ink,#ffffff)}:root:not([data-theme="light"]) .em-head{fill:var(--ink,#ffffff)}:root:not([data-theme="light"]) .em-lane-label{fill:var(--ink-2,#c3c2b7)}:root:not([data-theme="light"]) .em-sub{fill:var(--ink-2,#c3c2b7)}:root:not([data-theme="light"]) .em-note{fill:var(--ink-2,#c3c2b7)}:root:not([data-theme="light"]) .em-wf-heading{fill:var(--ink,#ffffff)}:root:not([data-theme="light"]) .em-wf-url{fill:var(--ink-2,#c3c2b7)}:root:not([data-theme="light"]) .em-wf-text{fill:var(--ink-2,#c3c2b7)}:root:not([data-theme="light"]) .em-wf-label{fill:var(--ink-2,#c3c2b7)}}
+:root[data-theme="dark"] .em-bg{fill:var(--surface,#1a1a19)}:root[data-theme="dark"] .em-lane-a{fill:var(--surface,#1a1a19)}:root[data-theme="dark"] .em-lane-b{fill:var(--panel-2,#2b2b29)}:root[data-theme="dark"] .em-sep{stroke:var(--line,#3a3a37)}:root[data-theme="dark"] .em-event{fill:var(--em-event-fill,#4A2F0F);stroke:var(--em-event-line,#F0A24A)}:root[data-theme="dark"] .em-event-made{fill:var(--em-event-made-fill,#2E2416)}:root[data-theme="dark"] .em-event-band{fill:var(--em-event-line,#F0A24A)}:root[data-theme="dark"] .em-badge{fill:var(--panel,#222221);stroke:var(--em-event-line,#F0A24A)}:root[data-theme="dark"] .em-badge-text{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-readmodel{fill:var(--em-readmodel-fill,#113A1F);stroke:var(--em-readmodel-line,#5FCF7C)}:root[data-theme="dark"] .em-command{fill:var(--em-command-fill,#10304F);stroke:var(--em-command-line,#6FB3FF)}:root[data-theme="dark"] .em-automation{fill:var(--em-automation-fill,#2D1F4A);stroke:var(--em-automation-line,#B48CF5)}:root[data-theme="dark"] .em-automation-ring{stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-error{fill:var(--panel,#222221);stroke:var(--ink,#ffffff)}:root[data-theme="dark"] .em-screen{fill:var(--em-paper,#34342f);stroke:var(--line,#3a3a37)}:root[data-theme="dark"] .em-key-ref{fill:var(--panel,#222221);stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-wf-title{fill:var(--em-chrome,#262624)}:root[data-theme="dark"] .em-wf-dot{fill:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-wf-address{fill:var(--em-paper,#34342f);stroke:var(--line,#3a3a37)}:root[data-theme="dark"] .em-wf-placeholder{fill:var(--em-placeholder,#4c4c47)}:root[data-theme="dark"] .em-wf-input{fill:var(--panel,#222221);stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-wf-button{fill:var(--em-button-fill,#2a6dc9)}:root[data-theme="dark"] .em-edge{stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-arrow{fill:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-gear{fill:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-timeline{stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-name{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-head{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-lane-label{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-sub{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-note{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-wf-heading{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-wf-url{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-wf-text{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-wf-label{fill:var(--ink-2,#c3c2b7)}
+</style>
+<g class="em-flow" data-name="Order coffee">
+<rect class="em-bg" x="0" y="0" width="1198" height="922"/>
+<rect class="em-lane-a" x="0" y="66" width="1198" height="236"/>
+<rect class="em-lane-b" x="0" y="302" width="1198" height="152"/>
+<rect class="em-lane-a" x="0" y="454" width="1198" height="76"/>
+<rect class="em-lane-b" x="0" y="558" width="1198" height="128"/>
+<rect class="em-lane-a" x="0" y="686" width="1198" height="58"/>
+<rect class="em-lane-b" x="0" y="744" width="1198" height="110"/>
+<line class="em-sep" x1="124" y1="0" x2="124" y2="882"/>
+<line class="em-sep" x1="492" y1="0" x2="492" y2="882"/>
+<line class="em-sep" x1="890" y1="0" x2="890" y2="882"/>
+<line class="em-sep" x1="0" y1="66" x2="1198" y2="66"/>
+<text class="em-head" x="8" y="22">Order coffee</text>
+<text class="em-head" x="132" y="22">Ring up the order</text>
+<text class="em-note" x="132" y="37">2. Barista rings up Order in Point of sale</text>
+<text class="em-head" x="500" y="22">Amount due on the terminal</text>
+<text class="em-head" x="500" y="40">Pay by card</text>
+<text class="em-note" x="500" y="55">3. Customer taps Card on Point of sale</text>
+<text class="em-head" x="898" y="22">Print the receipt</text>
+<text class="em-note" x="898" y="37">4. Point of sale prints Receipt for</text>
+<text class="em-note" x="898" y="51">Customer</text>
+<text class="em-lane-label" x="8" y="189">Barista</text>
+<text class="em-lane-label" x="8" y="383">Customer</text>
+<text class="em-lane-label" x="8" y="497">Automations</text>
+<text class="em-lane-label" x="8" y="618">Commands and</text>
+<text class="em-lane-label" x="8" y="636">views</text>
+<text class="em-lane-label" x="8" y="720">Orders</text>
+<text class="em-lane-label" x="8" y="804">Payments</text>
+<text class="em-lane-label" x="8" y="549">Time</text>
+<line class="em-timeline" x1="132" y1="544" x2="1190" y2="544" marker-end="url(#order-coffee-arrow)"/>
+<g class="em-slice">
+<g class="em-el" data-element="screen:Till" role="button" tabindex="0" aria-labelledby="order-coffee-s1-title">
+<title id="order-coffee-s1-title">Screen: Till</title>
+<rect class="em-screen" x="142" y="78" width="300" height="212" rx="4"/>
+<rect class="em-wf-title" x="143" y="79" width="298" height="23" rx="3"/>
+<circle class="em-wf-dot" cx="153" cy="90" r="3"/>
+<circle class="em-wf-dot" cx="162" cy="90" r="3"/>
+<circle class="em-wf-dot" cx="171" cy="90" r="3"/>
+<rect class="em-wf-address" x="180" y="83" width="254" height="14" rx="7"/>
+<text class="em-wf-url" x="187" y="94">till</text>
+<text class="em-wf-heading" x="150" y="126">Till</text>
+<text class="em-wf-text" x="150" y="149">Menu</text>
+<rect class="em-wf-placeholder" x="150" y="155" width="48" height="7" rx="3.5"/>
+<text class="em-wf-label" x="150" y="181">Drink</text>
+<rect class="em-wf-input" x="150" y="186" width="284" height="18" rx="3"/>
+<text class="em-wf-label" x="150" y="223">Size</text>
+<rect class="em-wf-input" x="150" y="228" width="284" height="18" rx="3"/>
+<rect class="em-wf-button" x="304" y="254" width="130" height="28" rx="4"/>
+<text class="em-wf-btn" x="316" y="273">Ring up order</text>
+</g>
+<g class="em-el" data-element="command:Ring up order" role="button" tabindex="0" aria-labelledby="order-coffee-e1-title">
+<title id="order-coffee-e1-title">Command: Ring up order</title>
+<rect class="em-command" x="292" y="605" width="150" height="34" rx="4"/>
+<text class="em-name" x="300" y="627">Ring up order</text>
+</g>
+<g class="em-el" data-element="event:Order rung up" role="button" tabindex="0" aria-labelledby="order-coffee-e2-title">
+<title id="order-coffee-e2-title">Event: Order rung up</title>
+<rect class="em-event em-event-made" x="322" y="698" width="150" height="34" rx="4"/>
+<text class="em-name" x="330" y="720">Order rung up</text>
+</g>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M312 282L312 605"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M337 639L337 698"/>
+</g>
+<g class="em-slice">
+<g class="em-el" data-element="readmodel:Amount due" role="button" tabindex="0" aria-labelledby="order-coffee-e3-title">
+<title id="order-coffee-e3-title">Read model: Amount due</title>
+<rect class="em-readmodel" x="510" y="579" width="150" height="34" rx="4"/>
+<text class="em-name" x="518" y="601">Amount due</text>
+</g>
+<g class="em-el" data-element="screen:Card terminal" role="button" tabindex="0" aria-labelledby="order-coffee-s2-title">
+<title id="order-coffee-s2-title">Screen: Card terminal</title>
+<rect class="em-screen" x="540" y="314" width="300" height="128" rx="4"/>
+<rect class="em-wf-title" x="541" y="315" width="298" height="23" rx="3"/>
+<circle class="em-wf-dot" cx="551" cy="326" r="3"/>
+<circle class="em-wf-dot" cx="560" cy="326" r="3"/>
+<circle class="em-wf-dot" cx="569" cy="326" r="3"/>
+<rect class="em-wf-address" x="578" y="319" width="254" height="14" rx="7"/>
+<text class="em-wf-url" x="585" y="330">card-terminal</text>
+<text class="em-wf-heading" x="548" y="362">Card terminal</text>
+<text class="em-wf-text" x="548" y="385">Amount due</text>
+<rect class="em-wf-placeholder" x="548" y="391" width="50" height="7" rx="3.5"/>
+<rect class="em-wf-button" x="726" y="406" width="106" height="28" rx="4"/>
+<text class="em-wf-btn" x="738" y="425">Tap to pay</text>
+</g>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M555 579L555 442"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M457 732L457 862L525 862L525 613"/>
+</g>
+<g class="em-slice">
+<g class="em-el" data-element="command:Pay order" role="button" tabindex="0" aria-labelledby="order-coffee-e4-title">
+<title id="order-coffee-e4-title">Command: Pay order</title>
+<rect class="em-command" x="690" y="631" width="150" height="34" rx="4"/>
+<text class="em-name" x="698" y="653">Pay order</text>
+</g>
+<g class="em-el" data-element="event:Order paid" role="button" tabindex="0" aria-labelledby="order-coffee-e5-title">
+<title id="order-coffee-e5-title">Event: Order paid</title>
+<rect class="em-event em-event-made" x="720" y="782" width="150" height="34" rx="4"/>
+<text class="em-name" x="728" y="804">Order paid</text>
+</g>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M734 434L734 631"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M735 665L735 782"/>
+</g>
+<g class="em-slice">
+<g class="em-el" data-element="event:Receipt printed" role="button" tabindex="0" aria-labelledby="order-coffee-e6-title">
+<title id="order-coffee-e6-title">Event: Receipt printed</title>
+<rect class="em-event em-event-made em-ref" x="908" y="756" width="150" height="34" rx="4"/>
+<text class="em-name" x="916" y="778">Receipt printed</text>
+</g>
+<g class="em-el" data-element="readmodel:Receipts to print" role="button" tabindex="0" aria-labelledby="order-coffee-e7-title">
+<title id="order-coffee-e7-title">Read model: Receipts to print</title>
+<rect class="em-readmodel" x="938" y="622" width="150" height="52" rx="4"/>
+<text class="em-name" x="946" y="644">Receipts to</text>
+<text class="em-name" x="946" y="662">print</text>
+</g>
+<g class="em-el" data-element="automation:Receipt printer" role="button" tabindex="0" aria-labelledby="order-coffee-e8-title">
+<title id="order-coffee-e8-title">Automation (processor): Receipt printer</title>
+<rect class="em-automation" x="968" y="466" width="150" height="52" rx="4"/>
+<text class="em-name" x="1004" y="488">Receipt</text>
+<text class="em-name" x="1004" y="506">printer</text>
+<path class="em-gear" d="M994.6 480.7L997.8 480.9L997.8 485.1L994.6 485.3L994 486.7L996.1 489.2L993.2 492.1L990.7 490L989.3 490.6L989.1 493.8L984.9 493.8L984.7 490.6L983.3 490L980.8 492.1L977.9 489.2L980 486.7L979.4 485.3L976.2 485.1L976.2 480.9L979.4 480.7L980 479.3L977.9 476.8L980.8 473.9L983.3 476L984.7 475.4L984.9 472.2L989.1 472.2L989.3 475.4L990.7 476L993.2 473.9L996.1 476.8L994 479.3ZM990.7 483A3.74 3.74 0 1 0 983.3 483A3.74 3.74 0 1 0 990.7 483Z"/>
+<path class="em-automation-ring" fill="none" d="M972 469H1114A1 1 0 0 1 1115 470V514A1 1 0 0 1 1114 515H972A1 1 0 0 1 971 514V470A1 1 0 0 1 972 469Z"/>
+</g>
+<g class="em-el" data-element="command:Print receipt" role="button" tabindex="0" aria-labelledby="order-coffee-e9-title">
+<title id="order-coffee-e9-title">Command: Print receipt</title>
+<rect class="em-command" x="998" y="570" width="150" height="34" rx="4"/>
+<text class="em-name" x="1006" y="592">Print receipt</text>
+</g>
+<g class="em-el" data-element="event:Receipt printed" role="button" tabindex="0" aria-labelledby="order-coffee-e10-title">
+<title id="order-coffee-e10-title">Event: Receipt printed</title>
+<rect class="em-event em-event-made" x="1028" y="808" width="150" height="34" rx="4"/>
+<text class="em-name" x="1036" y="830">Receipt printed</text>
+</g>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M953 756L953 674"/>
+<path class="em-edge em-edge-reads" fill="none" marker-end="url(#order-coffee-arrow)" d="M983 622L983 518"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M1013 518L1013 570"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M1133 604L1133 808"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M843 816L843 874L898 874L898 654L938 654"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M855 816L855 868L892 868L892 498L968 498"/>
+</g>
+<rect class="em-screen" x="12" y="904" width="20" height="12" rx="2"/>
+<text class="em-note" x="38" y="914">Screen</text>
+<rect class="em-command" x="101" y="904" width="20" height="12" rx="2"/>
+<text class="em-note" x="127" y="914">Command</text>
+<rect class="em-event em-event-made" x="197" y="904" width="20" height="12" rx="2"/>
+<text class="em-note" x="223" y="914">Event named only in this model</text>
+<rect class="em-readmodel" x="444" y="904" width="20" height="12" rx="2"/>
+<text class="em-note" x="470" y="914">Read model</text>
+<rect class="em-automation" x="559" y="904" width="20" height="12" rx="2"/>
+<text class="em-note" x="585" y="914">Automation (processor)</text>
+<rect class="em-key-ref em-ref" x="754" y="904" width="20" height="12" rx="2"/>
+<text class="em-note" x="780" y="914">Named here, defined in another slice</text>
+</g>
+</svg>

@@ -1,0 +1,8 @@
+eventmodel: 1
+title: Take a payment
+slices:
+  - name: Pay by card
+    type: stateChange
+    screen: {name: Card terminal, to: Customer}
+    command: {name: Pay order}
+    events: []

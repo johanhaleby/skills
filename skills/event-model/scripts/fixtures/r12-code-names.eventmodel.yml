@@ -1,0 +1,23 @@
+eventmodel: 1
+title: zone_activation
+slices:
+  - name: ZoneActivation.activate
+    type: stateChange
+    screen: {name: iPhone, to: Customer}
+    command: {name: activateZone}
+    events:
+      - {name: betalaÖrder, stream: Payments}
+  - name: Show the zone
+    type: stateView
+    readmodel: {name: Zones(open), on: [betalaÖrder]}
+    screen: {name: Zone list, to: Customer, shows: [Zone]}
+    scenarios:
+      - name: A zone is open
+        given: [betalaÖrder]
+        then: {zones: 1}
+  - name: Activate by schedule
+    type: automation
+    automation: {name: zoneTimer, on: [betalaÖrder]}
+    command: {name: Open zone}
+    events:
+      - {name: Zone opened, stream: Zones}

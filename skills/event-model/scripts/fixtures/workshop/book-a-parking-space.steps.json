@@ -1,0 +1,14 @@
+[
+ {
+  "title": "Book a parking space",
+  "key": "book-a-parking-space",
+  "sentences": [
+   {"n": 1, "text": "Driver searches for Parking space in Parking app"},
+   {"n": 2, "text": "Driver books Parking space for Time slot in Parking app"},
+   {"n": 3, "text": "Parking app confirms Booking to Driver"},
+   {"n": 4, "text": "Parking app reminds Driver about Booking"},
+   {"n": 5, "text": "Driver cancels Booking in Parking app"},
+   {"n": 6, "text": "Parking app refunds Fee to Driver"}
+  ]
+ }
+]

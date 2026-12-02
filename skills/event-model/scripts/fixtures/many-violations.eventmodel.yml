@@ -1,0 +1,42 @@
+eventmodel: 1
+title: Everything wrong at once
+colour: brown
+description: 42
+slices:
+  - name: Ring up the order
+    type: stateChange
+    step: {board: The story nobody wrote, n: 1}
+    screen: {name: Till, to: Barista}
+    command:
+      name: Ring up order
+      fields:
+        - {name: drink, type: string, generated: true}
+    events:
+      - {name: Order rung up, stream: Orders}
+      - {name: Order paid, stream: Payments}
+      - {name: Receipt requested, stream: payments}
+    scenarios:
+      - name: Nothing comes of it
+        then: []
+  - name: Pay by card
+    type: stateChange
+    screen: Till
+    command: {name: Pay order}
+    events: []
+  - name: Chase the amount
+    type: automation
+    automation: {name: Amount chaser, on: [Order rung up]}
+    readmodel: Late view
+    command: Ring up order
+    events: [Order rung up]
+  - name: Chase a ghost
+    type: automation
+    automation: {name: Ghost chaser, on: [Order rung up]}
+    readmodel: Ghost view
+    command: Ring up order
+    events: [Order rung up]
+  - name: Amount due on the terminal
+    type: stateView
+    readmodel: {name: Late view, on: [Order paid]}
+    screen: Till
+    command: {name: Show amount}

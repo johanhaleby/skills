@@ -1,0 +1,9 @@
+eventmodel: 1
+title: Yes
+slices:
+  - name: Answer it
+    type: stateChange
+    screen: {name: Form, to: Guest}
+    command: {name: Answer}
+    events:
+      - {name: Answered, stream: Rsvp}

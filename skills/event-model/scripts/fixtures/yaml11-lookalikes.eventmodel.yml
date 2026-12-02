@@ -1,0 +1,22 @@
+eventmodel: 1
+title: Look like other types
+slices:
+  - name: Open the shop
+    type: stateChange
+    screen: {name: Door, to: No}
+    command: {name: Open}
+    events:
+      - {name: Yes, stream: Shop}
+    scenarios:
+      - name: Opening day
+        when: {Open: {on: Yes, off: No, day: 2026-10-13, at: 1:30}}
+        then: [Yes]
+  - name: Remind later
+    type: automation
+    automation:
+      name: Reminder
+      on: [Yes]
+      wait: {until: 1:30, unless: [Shop closed]}
+    command: {name: Remind}
+    events:
+      - {name: Shop closed, stream: Shop}

@@ -1,0 +1,7 @@
+interface:
+  display_name: "Event Model"
+  short_description: "Write an event model for a change, check it against its domain story and draw it"
+  default_prompt: "Use $event-model to write an event model for this change, validate it and draw it."
+
+policy:
+  allow_implicit_invocation: true

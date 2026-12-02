@@ -1,0 +1,18 @@
+eventmodel: 1
+title: Place holders
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen:
+      name: TODO screen 1
+      to: Barista
+      shows: [Menu, TODO screen 3]
+    command:
+      name: TODO command 1
+    events:
+      - {name: TODO event 1, stream: Orders}
+      - {name: TODO event 12, stream: Orders}
+    scenarios:
+      - name: A drink is refused
+        when: {TODO command 1: {drink: Mead, size: TODO}}
+        then: [TODO event 12]

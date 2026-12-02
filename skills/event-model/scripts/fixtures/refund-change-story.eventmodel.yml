@@ -1,0 +1,63 @@
+# A change story shaped like a real one. Several state changes, a refund sent from the screen that
+# shows the refundable orders, an automation whose own view is built on events of earlier slices,
+# an automation whose command is only a reference, and an automation that retries a declined refund,
+# so Refund declined and Order refunded are inputs and outputs of the same slice.
+eventmodel: 1
+title: Refund a cancelled order
+description: A cancelled paid order is refunded by hand or by a sweeper, and a declined refund is retried.
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista, asks: [Drink]}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+
+  - name: Pay by card
+    type: stateChange
+    screen: {name: Card terminal, to: Customer, shows: [Amount due]}
+    command: {name: Pay order}
+    events:
+      - {name: Order paid, stream: Payments}
+
+  - name: Cancel an order
+    type: stateChange
+    screen: {name: Cancel dialog, to: Barista, asks: [Reason]}
+    command: {name: Cancel order}
+    events:
+      - {name: Order cancelled, stream: Orders}
+
+  - name: Unpaid orders on the till
+    type: stateView
+    readmodel: {name: Unpaid orders, on: [Order rung up, Order paid, Order cancelled]}
+    screen: Till
+
+  - name: Refunds to hand back
+    type: stateView
+    readmodel: {name: Refundable orders, on: [Order paid, Order cancelled]}
+    screen: {name: Refund list, to: Barista, shows: [Order, Amount]}
+
+  - name: Hand back a refund
+    type: stateChange
+    screen: Refund list
+    command: {name: Refund order}
+    events:
+      - {name: Order refunded, stream: Payments}
+      - {name: Refund declined, stream: Payments}
+
+  - name: Refund a cancelled order
+    type: automation
+    automation: {name: Refund sweeper, on: [Order cancelled, Order paid]}
+    readmodel: Refundable orders
+    command: Refund order
+    events:
+      - Order refunded
+
+  - name: Retry a declined refund
+    type: automation
+    automation: {name: Refund retrier, on: [Refund declined]}
+    readmodel: {name: Declined refunds, on: [Refund declined, Order refunded]}
+    command: {name: Retry refund}
+    events:
+      - Refund declined
+      - Order refunded

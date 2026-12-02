@@ -1,0 +1,87 @@
+# Ten slices over six lanes (Barista, Customer, Automations, Commands and views, Orders, Payments).
+# It holds every slice type, a wait automation, a scheduled one, referenced screens, readmodels and
+# events, a state change right after the view on its screen, two events in one stream and a view built
+# from two streams.
+eventmodel: 1
+title: Run the counter
+description: Ten slices from ringing up a drink to closing the day.
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen:
+      name: Till
+      to: Barista
+      shows: [Menu, Today's specials]
+      asks: [Drink, Size, Milk]
+    command:
+      name: Ring up order
+    events:
+      - {name: Order rung up, stream: Orders}
+      - {name: Price quoted, stream: Orders}
+
+  - name: Amount due on the terminal
+    type: stateView
+    readmodel: {name: Unpaid orders, on: [Order rung up]}
+    screen: {name: Card terminal, to: Customer, shows: [Amount due, Tip options]}
+
+  - name: Pay by card
+    type: stateChange
+    screen: Card terminal
+    command: {name: Pay order}
+    events:
+      - {name: Order paid, stream: Payments}
+
+  - name: Print the receipt
+    type: automation
+    automation: {name: Receipt printer, on: [Order paid]}
+    command: {name: Print receipt}
+    events:
+      - {name: Receipt printed, stream: Payments}
+
+  - name: Remind about an unpaid order
+    type: automation
+    automation:
+      name: Reminder sender
+      on: [Order rung up]
+      wait:
+        until: ten minutes later
+        unless: [Order paid, Order cancelled]
+    readmodel: Unpaid orders
+    command: {name: Send reminder}
+    events:
+      - {name: Reminder sent, stream: Orders}
+
+  - name: Cancel an order
+    type: stateChange
+    screen: {name: Cancel dialog, to: Barista, asks: [Reason]}
+    command: {name: Cancel order}
+    events:
+      - {name: Order cancelled, stream: Orders}
+
+  - name: Refund a cancelled order
+    type: automation
+    automation: {name: Refund sweeper, schedule: "*/15 * * * *"}
+    readmodel: {name: Refundable orders, on: [Order paid, Order cancelled]}
+    command: {name: Refund order}
+    events:
+      - {name: Order refunded, stream: Payments}
+
+  - name: Refunds to hand back
+    type: stateView
+    readmodel: Refundable orders
+    screen: {name: Refund list, to: Barista, shows: [Order, Amount]}
+
+  - name: Tip the barista
+    type: stateChange
+    screen: {name: Tip prompt, to: Customer, asks: [Tip amount]}
+    command: {name: Tip barista}
+    events:
+      - {name: Tip given, stream: Payments}
+
+  - name: Close the day
+    type: stateChange
+    screen: {name: Day close, to: Barista, shows: [Takings], asks: [Counted cash]}
+    command: {name: Close the day}
+    events:
+      - {name: Day closed, stream: Orders}
+      - {name: Takings reported, stream: Payments}

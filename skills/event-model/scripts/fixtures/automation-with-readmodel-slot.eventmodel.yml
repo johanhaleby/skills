@@ -1,0 +1,27 @@
+eventmodel: 1
+title: Chase unpaid orders
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+  - name: Unpaid orders on the till
+    type: stateView
+    readmodel: {name: Unpaid orders, on: [Order rung up]}
+    screen: Till
+  - name: Chase an unpaid order
+    type: automation
+    automation: {name: Chaser, on: [Order rung up]}
+    readmodel: Unpaid orders
+    command: {name: Chase order}
+    events:
+      - {name: Order chased, stream: Reminders}
+  - name: Chase a chased order again
+    type: automation
+    automation: {name: Second chaser, on: [Order chased]}
+    readmodel: {name: Chased orders, on: [Order chased]}
+    command: {name: Chase order again}
+    events:
+      - {name: Order chased again, stream: Reminders}
