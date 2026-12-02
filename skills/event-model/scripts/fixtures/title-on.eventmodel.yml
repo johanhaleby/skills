@@ -1,0 +1,9 @@
+eventmodel: 1
+title: on
+slices:
+  - name: Switch it
+    type: stateChange
+    screen: {name: Switch, to: Owner}
+    command: {name: Switch on}
+    events:
+      - {name: Switched, stream: Lamp}

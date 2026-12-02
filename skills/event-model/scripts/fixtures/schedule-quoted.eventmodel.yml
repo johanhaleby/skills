@@ -1,0 +1,9 @@
+eventmodel: 1
+title: Close the day
+slices:
+  - name: Print the day report
+    type: automation
+    automation: {name: Report printer, schedule: "*/5 * * * *"}
+    command: {name: Print report}
+    events:
+      - {name: Report printed, stream: Till}

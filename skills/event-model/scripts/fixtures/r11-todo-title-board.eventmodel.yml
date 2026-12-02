@@ -1,0 +1,11 @@
+# The title and the step board start with TODO but are no from_story placeholder, so rule R11 stays quiet.
+eventmodel: 1
+title: "TODO: refund flow"
+slices:
+  - name: Take the coffee back
+    type: stateChange
+    step: {board: "TODO: refund flow", n: 1}
+    screen: {name: Till, to: Barista}
+    command: {name: Refund order}
+    events:
+      - {name: Order refunded, stream: Orders}

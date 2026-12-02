@@ -1,0 +1,17 @@
+eventmodel: 1
+title: Take a payment
+slices:
+  - name: Pay
+    type: stateChange
+    screen: {name: Card terminal, to: Customer}
+    command: {name: Pay order}
+    events:
+      - {name: orderPaid, stream: Payments}
+  - name: Show the paid orders
+    type: stateView
+    readmodel: {name: Paid orders, on: [orderPaid]}
+    screen: {name: Receipt list, to: Customer, shows: [Order]}
+    scenarios:
+      - name: A paid order is listed
+        given: [orderPaid]
+        then: {orders: 1}

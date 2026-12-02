@@ -1,0 +1,10 @@
+{
+  "title": "TODO: refund flow",
+  "actors": [
+    { "name": "Customer", "icon": "Person" },
+    { "name": "Barista", "icon": "Person" }
+  ],
+  "sentences": [
+    { "n": 1, "from": "Customer", "verb": "returns", "object": { "name": "Coffee", "icon": "Dining" }, "prep": "to", "to": "Barista" }
+  ]
+}

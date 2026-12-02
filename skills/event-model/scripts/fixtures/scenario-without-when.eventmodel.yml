@@ -1,0 +1,15 @@
+eventmodel: 1
+title: Ring up without a when
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+    scenarios:
+      - name: Nothing is asked of the till yet
+        then: [Order rung up]
+      - name: The same order is not rung up twice
+        given: [Order rung up]
+        then: {error: The order is already rung up}

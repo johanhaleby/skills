@@ -1,0 +1,18 @@
+eventmodel: 1
+title: Remind without a way out
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+  - name: Send a reminder
+    type: automation
+    automation:
+      name: Reminder sender
+      on: [Order rung up]
+      wait: {until: ten minutes later}
+    command: {name: Send reminder}
+    events:
+      - {name: Reminder sent, stream: Notifications}

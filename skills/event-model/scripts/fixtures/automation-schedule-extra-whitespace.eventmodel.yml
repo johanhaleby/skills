@@ -1,0 +1,11 @@
+eventmodel: 1
+title: Sweep on weekdays
+slices:
+  - name: Sweep the floor
+    type: automation
+    automation:
+      name: Floor sweeper
+      schedule: "  15 \t 3   *  * \t 1-5  "
+    command: {name: Sweep floor}
+    events:
+      - {name: Floor swept, stream: Cleaning}

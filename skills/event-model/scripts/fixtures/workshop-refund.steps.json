@@ -1,0 +1,10 @@
+[{"title": "Story", "key": "story", "sentences": [
+ {"n": 1, "text": "Driver calls Approving agent about Charge"},
+ {"n": 2, "text": "Approving agent opens Dispute in Support tool"},
+ {"n": 3, "text": "Support tool attaches Session log to Dispute"},
+ {"n": 4, "text": "Approving agent approves Refund in Support tool"},
+ {"n": 5, "text": "Support tool hands Payout to Finance"},
+ {"n": 6, "text": "Finance accepts Money transfer in Payout queue"},
+ {"n": 7, "text": "Transferring agent sees Transfer in Transfer list"},
+ {"n": 8, "text": "Transferring agent transfers Money via Bank"},
+ {"n": 9, "text": "Bank confirms Transfer to Driver"}]}]

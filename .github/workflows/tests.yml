@@ -28,3 +28,10 @@ jobs:
           node skills/domain-storytelling/scripts/test-story-board.cjs
       - name: egn-to-text
         run: python3 skills/egn-to-text/scripts/test_egn2text.py
+      - name: event-model
+        run: |
+          pip install pyyaml jsonschema
+          python3 skills/event-model/scripts/test_validate.py
+          python3 skills/event-model/scripts/test_from_story.py
+          python3 skills/event-model/scripts/test_export.py
+          python3 skills/event-model/scripts/test_render.py

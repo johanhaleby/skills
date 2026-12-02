@@ -1,0 +1,14 @@
+eventmodel: 1
+title: Take a payment
+slices:
+  - name: Pay
+    type: stateChange
+    screen: {name: Card terminal, to: CustomerApp}
+    action: tapToPay
+    command: {name: Pay order}
+    events:
+      - {name: Order paid, stream: payment_stream}
+    scenarios:
+      - name: payOrder.happyPath
+        when: {Pay order: {order_id: 17, orderId: 17}}
+        then: [Order paid]

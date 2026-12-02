@@ -1,0 +1,117 @@
+eventmodel: 1
+title: Refund a disputed parking
+description: A driver disputes a charge by phone, an agent approves the refund, Finance accepts the payout and a transferring agent sends the money through the bank.
+slices:
+  - name: Log the call
+    type: stateChange
+    step: {board: Story, n: 1}
+    screen:
+      name: Incoming call
+      to: Approving agent
+      shows: [Caller's phone number]
+      asks: [Driver account, Charge]
+    command: {name: Log call}
+    events:
+      - {name: Call logged, stream: Cases}
+    scenarios:
+      - name: When the caller is not a driver
+        when: {Log call: {driver account: none}}
+        then: {error: The caller has no driver account. Tell the caller to register an account first}
+
+  - name: Open the dispute
+    type: stateChange
+    step: {board: Story, n: 2}
+    screen:
+      name: Dispute form
+      to: Approving agent
+      shows: [Driver account, Charge]
+      asks: [Reason]
+    command: {name: Open dispute}
+    events:
+      - {name: Dispute opened, stream: Cases}
+    scenarios:
+      - name: A charge is disputed once
+        given: [Dispute opened]
+        then: {error: The charge already has an open dispute}
+
+  - name: Pull the session log
+    type: automation
+    step: {board: Story, n: 3}
+    automation: {name: Session log fetcher, on: [Dispute opened]}
+    command: {name: Attach session log}
+    events:
+      - {name: Session log attached, stream: Cases}
+
+  - name: Dispute with its evidence
+    type: stateView
+    step: {board: Story, n: 4}
+    readmodel: {name: Dispute details, on: [Dispute opened, Session log attached]}
+    screen:
+      name: Dispute page
+      to: Approving agent
+      shows: [Charge, Reason, Session log]
+
+  - name: Approve the refund
+    type: stateChange
+    step: {board: Story, n: 4}
+    screen: Dispute page
+    action: Approve refund
+    command: {name: Approve refund}
+    events:
+      - {name: Refund approved, stream: Cases}
+    scenarios:
+      - name: A refund is approved once
+        given: [Dispute opened, Session log attached, Refund approved]
+        then: {error: The refund is already approved}
+
+  - name: Hand the payout to Finance
+    type: automation
+    step: {board: Story, n: 5}
+    automation: {name: Payout handover, on: [Refund approved]}
+    command: {name: Request payout}
+    events:
+      - {name: Payout requested, stream: Finance}
+
+  - name: Payouts waiting for Finance
+    type: stateView
+    step: {board: Story, n: 6}
+    readmodel: {name: Payouts to review, on: [Payout requested]}
+    screen:
+      name: Payout queue
+      to: Finance
+      shows: [Each payout]
+
+  - name: Accept the money transfer
+    type: stateChange
+    step: {board: Story, n: 6}
+    screen: Payout queue
+    action: Accept
+    command: {name: Accept money transfer}
+    events:
+      - {name: Money transfer accepted, stream: Finance}
+
+  - name: Transfers to make
+    type: stateView
+    step: {board: Story, n: 7}
+    readmodel: {name: Accepted transfers, on: [Money transfer accepted]}
+    screen:
+      name: Transfer list
+      to: Transferring agent
+      shows: [Each accepted transfer]
+
+  - name: Transfer the money
+    type: stateChange
+    step: {board: Story, n: 8}
+    screen: Transfer list
+    action: Transfer via bank
+    command: {name: Transfer money}
+    events:
+      - {name: Money transferred, stream: Bank}
+
+  - name: Bank confirms to the driver
+    type: automation
+    step: {board: Story, n: 9}
+    automation: {name: Bank confirmation listener, on: [Money transferred]}
+    command: {name: Record transfer confirmation}
+    events:
+      - {name: Transfer confirmed, stream: Bank}

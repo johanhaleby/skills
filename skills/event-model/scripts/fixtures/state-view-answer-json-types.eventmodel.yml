@@ -1,0 +1,27 @@
+eventmodel: 1
+title: A view answers with every JSON type
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+  - name: Amount due on the terminal
+    type: stateView
+    readmodel: {name: Unpaid orders, on: [Order rung up]}
+    screen: {name: Card terminal, to: Customer}
+    scenarios:
+      - name: The answer keeps its types
+        given:
+          - Order rung up: {order: 17, amount: 38.5, rush: false}
+        then:
+          amount due: 38.5
+          orders: [17, 18]
+          rush: true
+          note: null
+          none: []
+          empty: {}
+          detail: {lines: [{sku: a, qty: 2}, [1, null]], total: 0}
+      - name: A view with no events answers a single field
+        then: {amount due: 0}

@@ -1,0 +1,72 @@
+# The counter once the till records orders as events, linked to the domain story
+# skills/event-model/examples/coffee-order.story.json. Check it with
+#   python3 skills/event-model/scripts/validate.py skills/event-model/scripts/fixtures/order-coffee-by-form.eventmodel.yml \
+#     --stories skills/event-model/examples
+eventmodel: 1
+title: Order coffee
+description: The counter once the till records orders as events.
+slices:
+  - name: Ring up the order
+    type: stateChange
+    step: {board: Order coffee, n: 2}
+    screen:
+      name: Till
+      to: Barista
+      shows: [Menu]
+      asks: [Drink, Size]
+    command:
+      name: Ring up order
+      by:
+        - TillController
+        - OrderService.ringUp: Is the drink on the menu?
+      commits: [OrderService.ringUp]
+      example:
+        given: a flat white is on the menu at 38 kronor
+        at:
+          OrderService.ringUp: flat white, large → order 17, 38 kronor
+        then: order 17 waits for payment
+    events:
+      - {name: Order rung up, stream: Orders, by: [OrderRungUp]}
+    scenarios:
+      - name: A flat white is rung up
+        when: {Ring up order: {drink: flat white, size: large}}
+        then: [Order rung up]
+      - name: A drink off the menu is refused
+        when: {Ring up order: {drink: mead}}
+        then: {error: Mead is not on the menu}
+
+  - name: Amount due on the terminal
+    type: stateView
+    readmodel: {name: Unpaid orders, on: [Order rung up]}
+    screen: {name: Card terminal, to: Customer, shows: [Amount due]}
+    scenarios:
+      - name: A rung up order is due
+        given:
+          - {Order rung up: {order: 17, amount: 38}}
+        then: {amount due: 38}
+
+  - name: Pay by card
+    type: stateChange
+    step: {board: Order coffee, n: 3}
+    screen: Card terminal
+    action: Tap to pay
+    command: {name: Pay order}
+    events:
+      - {name: Order paid, stream: Payments}
+    scenarios:
+      - name: A paid order is not paid twice
+        given: [Order rung up, Order paid]
+        when: Pay order
+        then: {error: The order is already paid}
+
+  - name: Print the receipt
+    type: automation
+    step: {board: Order coffee, n: 4}
+    automation: {name: Receipt printer, on: [Order paid]}
+    command: {name: Print receipt}
+    events:
+      - {name: Receipt printed, stream: Payments}
+    scenarios:
+      - name: A paid order gets a receipt
+        given: [Order paid]
+        then: [Receipt printed]

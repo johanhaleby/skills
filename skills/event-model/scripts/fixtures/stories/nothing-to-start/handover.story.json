@@ -1,0 +1,13 @@
+{
+  "title": "Hand over a shift",
+  "actors": [
+    { "name": "Barista", "icon": "Person" },
+    { "name": "Manager", "icon": "Person" },
+    { "name": "Till", "icon": "System" }
+  ],
+  "sentences": [
+    { "n": 1, "from": "Barista", "verb": "briefs", "object": { "name": "Notes", "icon": "Document" }, "prep": "for", "to": "Manager" },
+    { "n": 2, "from": "Till", "verb": "prints", "object": { "name": "Summary", "icon": "Receipt" }, "prep": "for", "to": "Manager" },
+    { "n": 3, "from": "Barista", "verb": "counts", "object": { "name": "Cash", "icon": "Euro" } }
+  ]
+}

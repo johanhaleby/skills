@@ -1,0 +1,28 @@
+# Nothing here is exactly TODO screen N, TODO command N or TODO event N, so rule R11 stays quiet.
+eventmodel: 1
+title: Not a placeholder
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen:
+      name: Todo list
+      to: todo
+      shows: [Fix TODO later, Needs TODO, " TODO after a space", TOdO, TODO, TODOS, "TODO: refund flow", "TODO screen", "TODO screen 1a", "TODO screens 1", "TODO Screen 1", "TODO screen 1\n", "TODO command  1", "todo event 1", "TODO event 1 ", TODO actor, TODO menu item]
+    command:
+      name: Fix TODO later
+    events:
+      - {name: Done TODO, stream: Orders}
+    scenarios:
+      - name: Data that only looks like a placeholder
+        when:
+          Fix TODO later:
+            TODO: 1
+            note: Fix TODO later
+            drink: TODO drink
+            size: TODO
+            count: 3
+            ratio: 0.5
+            flag: true
+            nothing: null
+            items: [1, false, null, {TODO: 2}]
+        then: [Done TODO]

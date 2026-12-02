@@ -1,0 +1,14 @@
+{
+  "title": "Greet at the till",
+  "actors": [
+    { "name": "Customer", "icon": "Person" },
+    { "name": "Till", "icon": "System" }
+  ],
+  "sentences": [
+    { "n": 1, "from": "Customer", "verb": "orders", "object": { "name": "Flat white", "icon": "Dining" }, "to": "Till" },
+    { "n": 2, "from": "Customer", "verb": "greets", "to": "Till" },
+    { "n": 3, "from": "Customer", "verb": "greets", "to": "Till" },
+    { "n": 4, "from": "Customer", "verb": "GREETS", "to": "Till" },
+    { "n": 5, "from": "Customer", "verb": "pays", "object": { "name": "Bill", "icon": "Euro" }, "prep": "at", "to": "Till" }
+  ]
+}

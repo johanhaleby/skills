@@ -1,0 +1,10 @@
+{
+  "title": "Actor twice",
+  "actors": [
+    { "name": "Barista", "icon": "Person" },
+    { "name": "Barista", "icon": "Person" }
+  ],
+  "sentences": [
+    { "n": 1, "from": "Barista", "verb": "rings up", "object": { "name": "Till", "icon": "System" } }
+  ]
+}

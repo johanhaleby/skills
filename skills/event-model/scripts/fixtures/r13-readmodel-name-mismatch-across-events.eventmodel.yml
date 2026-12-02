@@ -1,0 +1,36 @@
+eventmodel: 1
+title: Ring up a coffee
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command:
+      name: Ring up order
+      fields:
+        - {name: drink, type: string}
+    events:
+      - name: Order rung up
+        stream: Orders
+        fields:
+          - {name: drink, type: string}
+  - name: Pay by card
+    type: stateChange
+    screen: {name: Card terminal, to: Customer}
+    command:
+      name: Pay order
+      fields:
+        - {name: amount, type: decimal}
+    events:
+      - name: Order paid
+        stream: Payments
+        fields:
+          - {name: amount, type: decimal}
+  - name: Unpaid orders on the till
+    type: stateView
+    screen: Till
+    readmodel:
+      name: Unpaid orders
+      on: [Order rung up, Order paid]
+      fields:
+        - {name: drink, type: string}
+        - {name: amount, type: integer}

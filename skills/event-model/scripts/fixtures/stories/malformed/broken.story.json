@@ -1,0 +1,7 @@
+{
+  "title": "Broken story",
+  "actors": [ { "name": "Barista", "icon": "Person" } ],
+  "sentences": [
+    { "n": 1, "from": "Ghost", "verb": "haunts", "object": { "name": "Till", "icon": "System" } }
+  ]
+}

@@ -1,0 +1,12 @@
+eventmodel: 1
+title: Show what is due
+slices:
+  - name: Amount due
+    type: stateView
+    readmodel: Gone
+    screen: {name: Card terminal, to: Customer}
+    scenarios:
+      - name: Nothing is shown
+        given: [Whatever]
+        when: X
+        then: [1]

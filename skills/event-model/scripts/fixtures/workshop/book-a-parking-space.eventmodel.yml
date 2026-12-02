@@ -1,0 +1,62 @@
+eventmodel: 1
+title: Book a parking space
+description: A driver books a space for a time slot, is told it is theirs and reminded before it starts.
+slices:
+  - name: Book a space
+    type: stateChange
+    step: {board: Book a parking space, n: 2}
+    screen:
+      name: Booking form
+      to: Driver
+      shows: [Free spaces]
+      asks: [Space, Time slot]
+    command:
+      name: Book space
+    events:
+      - {name: Space booked, stream: Bookings}
+    scenarios:
+      - name: A free space is booked
+        when: {Book space: {space: A12, time slot: 18:00-20:00}}
+        then: [Space booked]
+      - name: A taken space is refused
+        given:
+          - {Space booked: {space: A12, time slot: 18:00-20:00}}
+        when: {Book space: {space: A12, time slot: 18:00-20:00}}
+        then: {error: The space is already booked}
+
+  - name: Show the booking
+    type: stateView
+    step: {board: Book a parking space, n: 3}
+    readmodel: {name: Booking confirmation, on: [Space booked]}
+    screen: {name: Booking receipt, to: Driver, shows: [Space, Time slot]}
+    scenarios:
+      - name: A booked space is confirmed
+        given:
+          - {Space booked: {space: A12, time slot: 18:00-20:00}}
+        then: {space: A12, time slot: 18:00-20:00}
+
+  - name: Remind about the booking
+    type: automation
+    step: {board: Book a parking space, n: 4}
+    automation: {name: Reminder sender, on: [Space booked]}
+    command: {name: Send reminder}
+    events:
+      - {name: Reminder sent, stream: Notifications}
+    scenarios:
+      - name: A booked space gets a reminder
+        given: [Space booked]
+        then: [Reminder sent]
+
+  - name: Cancel the booking
+    type: stateChange
+    step: {board: Book a parking space, n: 5}
+    screen: Booking receipt
+    action: Cancel booking
+    command: {name: Cancel booking}
+    events:
+      - {name: Booking cancelled, stream: Bookings}
+    scenarios:
+      - name: A booking is cancelled
+        given: [Space booked]
+        when: Cancel booking
+        then: [Booking cancelled]

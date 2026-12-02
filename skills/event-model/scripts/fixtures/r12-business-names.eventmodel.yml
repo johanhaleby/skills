@@ -1,0 +1,15 @@
+eventmodel: 1
+title: Take a payment
+slices:
+  - name: Pay
+    type: stateChange
+    screen: {name: "Card\tterminal", to: Customer}
+    command: {name: Pay order}
+    events:
+      - {name: Order paid, stream: Payments}
+  - name: Print the receipt
+    type: automation
+    automation: {name: Operator, on: [Order paid]}
+    command: {name: Print receipt}
+    events:
+      - {name: Activate zone, stream: Payments}

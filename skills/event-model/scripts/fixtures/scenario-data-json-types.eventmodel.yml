@@ -1,0 +1,32 @@
+eventmodel: 1
+title: Data of every JSON type
+slices:
+  - name: Ring up the order
+    type: stateChange
+    screen: {name: Till, to: Barista}
+    command: {name: Ring up order}
+    events:
+      - {name: Order rung up, stream: Orders}
+      - {name: Order priced, stream: Orders}
+    scenarios:
+      - name: Every value keeps its type
+        given:
+          - Order priced
+          - Order rung up: {n: 17, big: 9007199254740993, zero: 0, negative: -3, ratio: 2.5, whole: 1.0, paid: false, rush: true, note: null, tags: [], extras: {}, lines: [[1, 2.5], [], {sku: a, qty: 2}], nested: {deep: {deeper: [null, true, {end: ~}]}}}
+        when:
+          Ring up order:
+            drink: flat white
+            size: 2
+            decaf: false
+            milk: null
+            toppings: []
+            options: {}
+            grid: [[0, 1], [true, null]]
+        then:
+          - Order priced: {total: 38.5, items: [{sku: a, qty: 1}], coupon: null}
+          - Order rung up: {n: 18, tags: [x, y], extras: {k: {z: 0.0}}}
+      - name: A bare event and an empty mapping
+        given:
+          - Order rung up: {}
+        when: {Ring up order: {}}
+        then: [Order rung up]
