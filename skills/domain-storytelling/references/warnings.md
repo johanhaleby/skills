@@ -75,7 +75,7 @@ Both together leave only the crowded ring, where the fix is to split the story.
 file says split at fifteen.
 
 A word in a note that is wider than the note breaks at a camel-case boundary, so an
-identifier such as `OrderUnansweredChargingAttemptResolvedEvent` stays inside the box. The
+identifier such as `ShipmentManuallySettledAsDeliveredEvent` stays inside the box. The
 Egon note keeps the identifier whole.
 
 A reader also attributes a note to the shape it sits nearest, so a note beside the wrong
