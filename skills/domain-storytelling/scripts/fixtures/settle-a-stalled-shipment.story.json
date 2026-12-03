@@ -1,0 +1,23 @@
+{
+ "title": "Settle a stalled shipment as delivered",
+ "scope": {"granularity": "fine-grained", "time": "TO-BE", "purity": "digitalized"},
+ "description": "The dispatcher has looked the parcel up at the courier and it shows as delivered. Made-up names, drawn to cover a long preposition on an edge, an identifier wider than a note and a fan of four arrows out of one system.",
+ "actors": [
+  {"name": "Dispatcher", "icon": "Person"},
+  {"name": "Courier company", "icon": "Business"},
+  {"name": "Shipping-service", "icon": "System"}
+ ],
+ "sentences": [
+  {"n": 1, "from": "Dispatcher", "verb": "searches", "object": {"name": "Parcel", "icon": "Truck"}, "prep": "at", "to": "Courier company"},
+  {"n": 2, "from": "Dispatcher", "verb": "settles", "object": {"name": "Stalled shipment", "icon": "Problem"},
+   "prep": "with outcome Delivered, the courier's id and deliveredAt via", "to": "Shipping-service", "changed": true},
+  {"n": 3, "from": "Shipping-service", "verb": "holds", "object": {"name": "Dispatch lock", "icon": "Key"}, "changed": true,
+   "note": "For 5 minutes, so a second dispatch with another key can't get in before the shipment is saved."},
+  {"n": 4, "from": "Shipping-service", "verb": "records", "object": {"name": "Delivery", "icon": "Receipt"}, "changed": true,
+   "note": "In the shipment, built from what the parcel was sent with and dated deliveredAt."},
+  {"n": 5, "from": "Shipping-service", "verb": "publishes", "object": {"name": "Parcel delivered", "icon": "Signal"}, "changed": true,
+   "note": "ParcelDeliveredEvent, and ShipmentStalledParcelSettledEvent follows it. When an earlier save went through, only the settled event goes out."},
+  {"n": 6, "from": "Shipping-service", "verb": "deletes", "object": {"name": "Dispatch lock", "icon": "Key"}, "changed": true,
+   "note": "After a failed delete the lock keeps a dispatch the shipment has answered, and the next dispatch or report run removes it."}
+ ]
+}

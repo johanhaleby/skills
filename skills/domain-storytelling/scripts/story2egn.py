@@ -78,6 +78,9 @@ BADGE_PT = round(12 * TYPE)     # the digit in the disc, sized with the disc and
 BADGE_R = round(11 * TYPE)      # the disc a sequence number sits in
 BADGE_BOX = 2 * BADGE_R + 4     # the room it needs, disc plus a hair of clearance
 LABEL_BOX_H = round(20 * TYPE)  # room an arrow's verb needs above the line
+LABEL_CHARS = 22                # a longer verb or preposition wraps, so it stays a short run beside its arrow
+LABEL_LINE_H = round(15 * TYPE)  # each extra line of a wrapped label
+SLIDES = (12, -12, 24, -24, 36, -36)  # sideways nudges a verb may take to clear a tight fan
 LABEL_GAP = round(6 * TYPE)     # clearance between an arrow and a verb set beside it
 LABEL_LIFT = round(7 * TYPE)    # verb baseline above the line, so the ink sits in the box reserved for it
 
@@ -243,7 +246,7 @@ class Note:
         self.leader_forced = False
         # Every line of the annotation is drawn. A truncated note is a note the
         # reader cannot act on, so the shape grows instead of the text shrinking.
-        self.lines = wrap(text, width=NOTE_CHARS, lines=None)
+        self.lines = wrap_note(text, NOTE_CHARS)
 
     @property
     def name(self):
@@ -267,6 +270,18 @@ class Edge:
         self.path = None
         self.label_at = self.number_at = None
         self.label_box = None
+
+    @property
+    def label_lines(self):
+        """The verb as drawn. A long run wraps, because one line wider than its arrow runs
+        through the actors at either end."""
+        return wrap(self.label, width=LABEL_CHARS, lines=None) if self.label else []
+
+    @property
+    def label_size(self):
+        lines = self.label_lines
+        w = max((len(line) for line in lines), default=0) * CHAR_W + 10
+        return w, LABEL_BOX_H + (len(lines) - 1) * LABEL_LINE_H
 
 
 def build(spec):
@@ -1105,20 +1120,54 @@ def assign_labels(nodes, edges, notes=()):
     placed = []
     note_boxes = [n.box for n in notes]
     paths = {id(e): sample(e.path) for e in edges}
-    for e in edges:
+    # A wrapped verb is the big one and has the long arrow to sit beside, so it goes last and
+    # the short verbs of a fan take their spots first. The sort is stable, so a story with no
+    # wrapped verb is placed in the order it always was.
+    for e in sorted(edges, key=lambda e: len(e.label_lines) > 1):
         pts = paths[id(e)]
         foreign = [p for o, p in paths.items() if o != id(e)]
         near_own = lambda x, y, box: _own_arrow_margin(x, y, pts, foreign, box)
         others = [_obstacle(n, e) for n in nodes.values()] + note_boxes
         if e.label:
-            w, h = len(e.label) * CHAR_W + 10, LABEL_BOX_H
-            centred = lambda x, y: ((x, y), (x - w / 2, y - h - 4, w, h))
+            w, h = e.label_size
+            def centred(x, y):
+                box = (x - w / 2, y - h - 4, w, h)
+                if h > LABEL_BOX_H:
+                    # A wrapped verb is wide and tall, so on a sloped arrow its own line runs
+                    # through the text. Move it up, or down when the spot is under the arrow,
+                    # until the arrow passes clear of it.
+                    for lift in range(0, 42, 2):
+                        above = (x - w / 2, y - h - 4 - lift, w, h)
+                        below = (x - w / 2, y + 4 + lift, w, h)
+                        fits = [b for b in (above, below) if not _crosses_box(b, pts)]
+                        if fits:
+                            # Above wins a tie, and loses to a side with less in the way.
+                            box = min(fits, key=lambda b: sum(_overlap_area(b, t) for t in others + placed))
+                            break
+                    else:
+                        box = above
+                    # The verb is measured from a point its text covers, so a box moved off
+                    # the spot takes the anchor to its nearest edge.
+                    y = min(max(y, box[1]), box[1] + box[3])
+                return (x, y), box
             ends = [_footprint(e.src), _footprint(e.dst)]
             after = lambda x, y: _beside(pts, ends, (x + LABEL_GAP, y), (x + LABEL_GAP, y - h / 2, w, h))
             before = lambda x, y: _beside(pts, ends, (x - LABEL_GAP, y), (x - LABEL_GAP - w, y - h / 2, w, h))
+            def slid(dx):
+                # The centred verb moved along the row it sits in, for a fan of arrows so
+                # tight that no centred spot is clear but a few pixels over one is. It stays
+                # a stone's throw from its own arrow, which the margin test then confirms.
+                def rescue(x, y):
+                    (_, _), box = centred(x, y)
+                    box = (box[0] + dx, box[1], box[2], box[3])
+                    if any(_overlap_area(box, end) for end in ends):
+                        return None
+                    return (x + dx, y), box
+                return rescue
             e.label_at, e.label_box = _free_spot(
                 pts, (0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82),
-                centred, others + placed, margin=near_own, rescues=(after, before))
+                centred, others + placed, margin=near_own,
+                rescues=(after, before) + tuple(slid(dx) for dx in SLIDES))
             placed.append(e.label_box)
         if e.number is not None:
             e.number_at, box = _free_spot(pts, (0.16, 0.23, 0.10, 0.30, 0.37, 0.44,
@@ -1541,7 +1590,7 @@ def check_geometry(nodes, edges, notes, title, quiet=False):
             w = box[2]
             blockers = labels + [_obstacle(n, e) for n in nodes.values()] + [n.box for n in notes]
             # A graze is not a fault; report a label only when it is properly buried.
-            buried = sum(_overlap_area(box, b) for b in blockers) > GRAZE * w * LABEL_BOX_H
+            buried = sum(_overlap_area(box, b) for b in blockers) > GRAZE * w * box[3]
             if buried:
                 warnings.append(f"label {e.label!r} on {e.src.name!r} -> {e.dst.name!r} has nowhere clear to sit")
             labels.append(box)
@@ -1993,6 +2042,51 @@ def wrap(name, width=17, lines=2):
     return out
 
 
+def _camel_pieces(word, width):
+    """A word wider than width, cut at its camel-case boundaries into runs that each fit.
+    A run still wider than width, or a word with no boundary, is cut at width."""
+    parts = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+|.", word)
+    out, cur = [], ""
+    for part in parts:
+        while len(part) > width:
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(part[:width])
+            part = part[width:]
+        if len(cur) + len(part) > width:
+            out.append(cur)
+            cur = part
+        else:
+            cur += part
+    if cur:
+        out.append(cur)
+    return out
+
+
+def wrap_note(text, width):
+    """Every line of a note, none wider than width. A word that cannot fit a line breaks at
+    a camel-case boundary, so an identifier stays inside the box instead of running out."""
+    lines, cur = [], ""
+    for word in str(text).split():
+        if len(word) > width:
+            pieces = _camel_pieces(word, width)
+            if cur:
+                lines.append(cur)
+            lines.extend(pieces[:-1])
+            cur = pieces[-1]
+            continue
+        trial = f"{cur} {word}".strip()
+        if len(trial) > width and cur:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 def icon_markup(icon_svg, cx, cy, colour=None, paint=None):
     inner = _SVG_INNER.search(icon_svg)
     if not inner:
@@ -2205,8 +2299,11 @@ def edge_markup(e, P=EGON):
     if e.label:
         bx, by, bw, bh = e.label_box
         lx, ly = bx + bw / 2, by + bh + 4
-        out.append(f'<text x="{lx:.0f}" y="{ly - LABEL_LIFT:.0f}" font-size="{NAME_PT}" text-anchor="middle" '
-                   f'{P.halo(colour)}>{esc(e.label)}</text>')
+        lines = e.label_lines
+        for i, line in enumerate(lines):
+            y = ly - LABEL_LIFT - (len(lines) - 1 - i) * LABEL_LINE_H
+            out.append(f'<text x="{lx:.0f}" y="{y:.0f}" font-size="{NAME_PT}" text-anchor="middle" '
+                       f'{P.halo(colour)}>{esc(line)}</text>')
     if e.number is not None:
         nx, ny = e.number_at
         out.append(f'<circle cx="{nx:.0f}" cy="{ny:.0f}" r="{BADGE_R}" {P.paint(fill=colour)}/>')

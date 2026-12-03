@@ -52,7 +52,13 @@ the layout puts the actors round a hub and the arrows radiate through the gaps.
 A reader attributes a verb or a number to the arrow it touches, so one that another arrow
 runs through names two sentences at once. Placement centres a verb on its arrow first and
 sets it beside the arrow when every centred seat reaches a sibling, which is the long verb
-on a short arrow leaving a busy actor. A warning left after that means no seat cleared it.
+on a short arrow leaving a busy actor. On a fan of arrows out of one actor it also slides a
+verb up to 36px along its row, so each verb sits nearest its own arrow. A warning left after
+that means no seat cleared it.
+
+A verb or preposition longer than 22 characters wraps onto several lines, and the box it
+takes sits above or below its arrow, whichever side has less in the way. Wrapped verbs are
+placed after the short ones. The sentence in the `.egn` file keeps the full text.
 Shorten the verb, usually by moving its condition into a note on the sentence, so "ends the
 occupation" carries the arrow and "when the last bought ticket ends" goes in the note.
 
@@ -67,6 +73,10 @@ because the one in the middle stays on the short side of every triangle the slid
 Both together leave only the crowded ring, where the fix is to split the story.
 `Grant a building permit` in `examples/` is the worked case, at 20 sentences where this
 file says split at fifteen.
+
+A word in a note that is wider than the note breaks at a camel-case boundary, so an
+identifier such as `OrderUnansweredChargingAttemptResolvedEvent` stays inside the box. The
+Egon note keeps the identifier whole.
 
 A reader also attributes a note to the shape it sits nearest, so a note beside the wrong
 shape reads as a note on that shape. Placement looks for a spot nearer the note's own shape

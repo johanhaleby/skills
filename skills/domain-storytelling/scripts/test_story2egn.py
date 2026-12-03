@@ -2270,6 +2270,102 @@ class KeepsEveryNoteBesideItsOwnShapeInAGarageRental(unittest.TestCase):
             (nearest, [name for name, g in own.items() if g > self.NEXT_TO]),
         )
 
+SETTLE = json.loads((Path(__file__).resolve().parent / "fixtures" / "settle-a-stalled-shipment.story.json").read_text())
+
+
+class WrapsALongNoteWordAtItsCamelCase(unittest.TestCase):
+    def test_a_word_wider_than_the_line_breaks_at_a_camel_case_boundary(self):
+        lines = S.wrap_note("ShipmentStalledParcelSettledEvent", 20)
+
+        self.assertGreater(len(lines), 1)
+        self.assertTrue(all(len(line) <= 20 for line in lines), lines)
+        self.assertEqual("".join(lines), "ShipmentStalledParcelSettledEvent")
+        self.assertEqual(lines, ["ShipmentStalled", "ParcelSettledEvent"])
+
+    def test_a_word_with_no_camel_boundary_is_cut_at_the_width(self):
+        self.assertEqual(S.wrap_note("abcdefghij", 4), ["abcd", "efgh", "ij"])
+
+    def test_ordinary_words_wrap_between_words_and_no_line_exceeds_the_width(self):
+        text = "For 5 minutes, so a second dispatch with another key ParcelDeliveredEvent follows"
+        lines = S.wrap_note(text, 17)
+
+        self.assertTrue(all(len(line) <= 17 for line in lines), lines)
+        self.assertEqual(" ".join(lines).replace("Parcel Delivered", "ParcelDelivered")
+                         .replace("Delivered Event", "DeliveredEvent"), text)
+
+
+class KeepsALongLabelAndANoteInsideTheirBoxes(unittest.TestCase):
+    def setUp(self):
+        self.nodes, self.edges, self.notes, _ = model(SETTLE)
+        self.long = next(e for e in self.edges if e.label.startswith("with outcome Delivered"))
+
+    def test_a_long_label_wraps_and_overlaps_no_icon_name_or_label(self):
+        lines = self.long.label_lines
+        self.assertGreater(len(lines), 1)
+        self.assertTrue(all(len(line) <= S.LABEL_CHARS for line in lines), lines)
+
+        box = self.long.label_box
+        for n in self.nodes.values():
+            self.assertFalse(S._overlap(box, S._footprint(n), pad=0), f"label sits on {n.name!r}")
+            self.assertFalse(S._overlap(box, n.box, pad=0), f"label sits on the icon of {n.name!r}")
+            self.assertFalse(S._overlap(box, n.label_box, pad=0), f"label sits on the name of {n.name!r}")
+        for o in self.edges:
+            if o is not self.long and o.label:
+                self.assertFalse(S._overlap(box, o.label_box, pad=0), f"label sits on {o.label!r}")
+
+        with redirect_stderr(StringIO()):
+            warnings = S.check_geometry(self.nodes, self.edges, self.notes, SETTLE["title"])
+        self.assertEqual([w for w in warnings if "nowhere clear to sit" in w], [])
+
+    def test_every_note_line_fits_the_note_box(self):
+        self.assertTrue(self.notes)
+        for note in self.notes:
+            for line in note.lines:
+                self.assertLessEqual(len(line), S.NOTE_CHARS, line)
+
+    def test_the_identifiers_note_keeps_every_word_and_its_full_text_in_the_egon_file(self):
+        note = next(n for n in self.notes if "ParcelDeliveredEvent" in n.text)
+
+        joined = "".join(note.lines)
+        self.assertIn("ParcelDeliveredEvent", joined)
+        self.assertIn("ShipmentStalledParcelSettledEvent", joined)
+        payload = S.build_egn(SETTLE, self.nodes, self.edges, self.notes, [], ICONS)
+        texts = [el["text"] for el in payload["dst"] if el.get("type") == "domainStory:textAnnotation"]
+        self.assertIn(note.text, texts)
+
+    def test_a_fan_of_verbs_sits_nearest_its_own_arrow(self):
+        shipping = by_name(self.nodes, "Shipping-service")
+        fan = [e for e in self.edges if e.src is shipping and e.label]
+        self.assertGreater(len(fan), 2)
+        paths = {id(e): S.sample(e.path) for e in self.edges}
+
+        for e in fan:
+            x, y = e.label_at
+            own = S._near_path(x, y, paths[id(e)])
+            for o in self.edges:
+                if o is not e:
+                    self.assertLess(own, S._near_path(x, y, paths[id(o)]), f"{e.label!r} is nearer {o.label!r}")
+
+        with redirect_stderr(StringIO()):
+            warnings = S.check_geometry(self.nodes, self.edges, self.notes, SETTLE["title"])
+        self.assertEqual([w for w in warnings if "sits nearer the arrow" in w], [])
+
+    def test_a_verb_moved_beside_a_rival_arrow_is_reported_as_nearer_it(self):
+        shipping = by_name(self.nodes, "Shipping-service")
+        one, other = [e for e in self.edges if e.src is shipping and e.label][:2]
+        pts = S.sample(other.path)
+        x, y = pts[len(pts) // 2]
+        _, _, w, h = one.label_box
+        one.label_at = (x, y)
+        one.label_box = (x - w / 2, y - h - 4, w, h)
+
+        with redirect_stderr(StringIO()):
+            warnings = S.check_geometry(self.nodes, self.edges, self.notes, SETTLE["title"])
+
+        self.assertTrue(any(w.startswith(f"verb {one.label!r}") and ("sits nearer the arrow" in w
+                                                                      or "is crossed by the arrow" in w)
+                            for w in warnings), warnings)
+
 
 if __name__ == "__main__":
     unittest.main()

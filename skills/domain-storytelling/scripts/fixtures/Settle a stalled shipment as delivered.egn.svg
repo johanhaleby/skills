@@ -1,0 +1,530 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1443" height="1028" viewBox="-711 -648 1443 1028" style="background-color:#ffffff" version="1.2">
+<rect x="-711" y="-648" width="1443" height="1028" fill="#ffffff"/>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1b1b"/></marker><marker id="tip-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c8341b"/></marker></defs>
+<g font-family="Helvetica Neue,Helvetica,Arial,sans-serif">
+<text x="-621" y="-614" font-size="24" font-weight="600" fill="#1b1b1b">Settle a stalled shipment as delivered</text>
+<text x="-621" y="-590" font-size="13" fill="#6b6b6b">The dispatcher has looked the parcel up at the courier and it shows as delivered. Made-up names, drawn to cover a long preposition on an edge, an identifier wider than a note and a fan of</text>
+<text x="-621" y="-571" font-size="13" fill="#6b6b6b">four arrows out of one system.</text>
+<line x1="-621" y1="-556" x2="-599" y2="-556" stroke="#c8341b" stroke-width="3"/>
+<text x="-591" y="-552" font-size="13" fill="#c8341b">Highlighted: the part of the process this change affects.</text>
+<path d="M-542 9 C-291 128 -26 192 252 201" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="-155" y="138" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">searches</text><circle cx="-431" cy="58" r="14" fill="#1b1b1b"/><text x="-431" y="63" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">1</text>
+<path d="M328 182 L514 48" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="421" y="106" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">at</text>
+<path d="M-542 3 L-328 17" fill="none" stroke="#c8341b" stroke-width="1.6" marker-end="url(#tip-accent)"/><text x="-435" y="1" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">settles</text><circle cx="-510" cy="-13" r="14" fill="#c8341b"/><text x="-510" y="-8" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">2</text>
+<path d="M-252 17 L-38 3" fill="none" stroke="#c8341b" stroke-width="1.6" marker-end="url(#tip-accent)"/><text x="-145" y="36" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">with outcome</text><text x="-145" y="55" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Delivered, the</text><text x="-145" y="74" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">courier's id and</text><text x="-145" y="93" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">deliveredAt via</text>
+<path d="M-38 -33 L-162 -140" fill="none" stroke="#c8341b" stroke-width="1.6" marker-end="url(#tip-accent)"/><text x="-115" y="-79" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">holds</text><circle cx="-56" cy="-48" r="14" fill="#c8341b"/><text x="-56" y="-43" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">3</text>
+<path d="M-16 -38 L-58 -138" fill="none" stroke="#c8341b" stroke-width="1.6" marker-end="url(#tip-accent)"/><text x="-34" y="-89" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">records</text><circle cx="-22" cy="-53" r="14" fill="#c8341b"/><text x="-22" y="-48" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">4</text>
+<path d="M16 -38 L58 -138" fill="none" stroke="#c8341b" stroke-width="1.6" marker-end="url(#tip-accent)"/><text x="46" y="-89" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">publishes</text><circle cx="22" cy="-53" r="14" fill="#c8341b"/><text x="22" y="-48" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">5</text>
+<path d="M38 -33 L162 -140" fill="none" stroke="#c8341b" stroke-width="1.6" marker-end="url(#tip-accent)"/><text x="126" y="-65" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">deletes</text><circle cx="56" cy="-48" r="14" fill="#c8341b"/><text x="56" y="-43" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">6</text>
+<path d="M-258 -223 L-360 -310" stroke="#6b6b6b" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>
+<path d="M-88 -228 L-120 -380" stroke="#6b6b6b" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>
+<path d="M95 -228 L150 -370" stroke="#6b6b6b" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>
+<path d="M258 -210 L390 -280" stroke="#6b6b6b" stroke-width="1.2" stroke-dasharray="4 4" fill="none"/>
+<g transform="translate(-606.8,-29.0) scale(2.231)" fill="#1b1b1b"><path d="M12 5.9c1.16 0 2.1.94 2.1 2.1s-.94 2.1-2.1 2.1S9.9 9.16 9.9 8s.94-2.1 2.1-2.1m0 9c2.97 0 6.1 1.46 6.1 2.1v1.1H5.9V17c0-.64 3.13-2.1 6.1-2.1M12 4C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 9c-2.67 0-8 1.34-8 4v3h16v-3c0-2.66-5.33-4-8-4z"/><path d="M0 0h24v24H0z" fill="none"/></g>
+<text x="-580" y="43" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Dispatcher</text>
+<g transform="translate(553.2,-29.0) scale(2.231)" fill="#1b1b1b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></g>
+<text x="580" y="43" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Courier company</text>
+<g transform="translate(-26.8,-29.0) scale(2.231)" fill="#1b1b1b"><path d="M20,18c1.1,0,2-0.9,2-2V6c0-1.1-0.9-2-2-2H4C2.9,4,2,4.9,2,6v10c0,1.1,0.9,2,2,2H0v2h24v-2H20z M4,6h16v10H4V6z"/></g>
+<text x="0" y="43" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Shipping-service</text>
+<g transform="translate(263.2,181.0) scale(2.231)" fill="#1b1b1b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zm-.5 1.5l1.96 2.5H17V9.5h2.5zM6 18c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm2.22-3c-.55-.61-1.33-1-2.22-1s-1.67.39-2.22 1H3V6h12v9H8.22zM18 18c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"/></g>
+<text x="290" y="253" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Parcel</text>
+<g transform="translate(-316.8,-9.0) scale(2.231)" fill="#c8341b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M12 5.99L19.53 19H4.47L12 5.99M12 2L1 21h22L12 2zm1 14h-2v2h2v-2zm0-6h-2v4h2v-4z"/></g>
+<text x="-290" y="63" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Stalled shipment</text>
+<g transform="translate(-246.8,-219.0) scale(2.231)" fill="#c8341b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M22 19h-6v-4h-2.68c-1.14 2.42-3.6 4-6.32 4-3.86 0-7-3.14-7-7s3.14-7 7-7c2.72 0 5.17 1.58 6.32 4H24v6h-2v4zm-4-2h2v-4h2v-2H11.94l-.23-.67C11.01 8.34 9.11 7 7 7c-2.76 0-5 2.24-5 5s2.24 5 5 5c2.11 0 4.01-1.34 4.71-3.33l.23-.67H18v4zM7 15c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3zm0-4c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></g>
+<text x="-220" y="-147" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Dispatch lock</text>
+<g transform="translate(-104.9,-219.0) scale(2.071)" fill="#c8341b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M19.5 3.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2 4.5 3.5 3 2v20l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2l-1.5 1.5zM19 19.09H5V4.91h14v14.18zM6 15h12v2H6zm0-4h12v2H6zm0-4h12v2H6z"/></g>
+<text x="-80" y="-147" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Delivery</text>
+<g transform="translate(53.2,-219.0) scale(2.231)" fill="#c8341b"><path fill="none" d="M0 0h24v24H0V0z"/><circle cx="6.18" cy="17.82" r="2.18"/><path d="M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83c0-8.59-6.97-15.56-15.56-15.56zm0 5.66v2.83c3.9 0 7.07 3.17 7.07 7.07h2.83c0-5.47-4.43-9.9-9.9-9.9z"/></g>
+<text x="80" y="-147" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Parcel delivered</text>
+<g transform="translate(193.2,-219.0) scale(2.231)" fill="#c8341b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M22 19h-6v-4h-2.68c-1.14 2.42-3.6 4-6.32 4-3.86 0-7-3.14-7-7s3.14-7 7-7c2.72 0 5.17 1.58 6.32 4H24v6h-2v4zm-4-2h2v-4h2v-2H11.94l-.23-.67C11.01 8.34 9.11 7 7 7c-2.76 0-5 2.24-5 5s2.24 5 5 5c2.11 0 4.01-1.34 4.71-3.33l.23-.67H18v4zM7 15c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3zm0-4c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></g>
+<text x="220" y="-147" font-size="16" text-anchor="middle" fill="#c8341b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Dispatch lock</text>
+<path d="M-465 -364 H-269 L-255 -350 V-256 H-465 Z" fill="#fffbe6" stroke="#6b6b6b" stroke-width="1.2"/>
+<text x="-455" y="-339" font-size="15" fill="#1b1b1b">For 5 minutes, so a second</text>
+<text x="-455" y="-320" font-size="15" fill="#1b1b1b">dispatch with another key</text>
+<text x="-455" y="-301" font-size="15" fill="#1b1b1b">can't get in before the</text>
+<text x="-455" y="-282" font-size="15" fill="#1b1b1b">shipment is saved.</text>
+<path d="M-225 -424 H-29 L-15 -410 V-336 H-225 Z" fill="#fffbe6" stroke="#6b6b6b" stroke-width="1.2"/>
+<text x="-215" y="-400" font-size="15" fill="#1b1b1b">In the shipment, built from</text>
+<text x="-215" y="-380" font-size="15" fill="#1b1b1b">what the parcel was sent</text>
+<text x="-215" y="-362" font-size="15" fill="#1b1b1b">with and dated deliveredAt.</text>
+<path d="M45 -443 H241 L255 -429 V-297 H45 Z" fill="#fffbe6" stroke="#6b6b6b" stroke-width="1.2"/>
+<text x="55" y="-418" font-size="15" fill="#1b1b1b">ParcelDeliveredEvent, and</text>
+<text x="55" y="-399" font-size="15" fill="#1b1b1b">ShipmentStalledParcel</text>
+<text x="55" y="-380" font-size="15" fill="#1b1b1b">SettledEvent follows it.</text>
+<text x="55" y="-361" font-size="15" fill="#1b1b1b">When an earlier save went</text>
+<text x="55" y="-342" font-size="15" fill="#1b1b1b">through, only the settled</text>
+<text x="55" y="-323" font-size="15" fill="#1b1b1b">event goes out.</text>
+<path d="M285 -344 H481 L495 -330 V-216 H285 Z" fill="#fffbe6" stroke="#6b6b6b" stroke-width="1.2"/>
+<text x="295" y="-318" font-size="15" fill="#1b1b1b">After a failed delete the</text>
+<text x="295" y="-300" font-size="15" fill="#1b1b1b">lock keeps a dispatch the</text>
+<text x="295" y="-280" font-size="15" fill="#1b1b1b">shipment has answered, and</text>
+<text x="295" y="-262" font-size="15" fill="#1b1b1b">the next dispatch or report</text>
+<text x="295" y="-242" font-size="15" fill="#1b1b1b">run removes it.</text>
+</g></svg>
+<!-- <DST>
+{
+  "domain": {
+    "name": "default",
+    "actors": {
+      "Person": "<svg viewBox=\"0 0 24 26\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M12 5.9c1.16 0 2.1.94 2.1 2.1s-.94 2.1-2.1 2.1S9.9 9.16 9.9 8s.94-2.1 2.1-2.1m0 9c2.97 0 6.1 1.46 6.1 2.1v1.1H5.9V17c0-.64 3.13-2.1 6.1-2.1M12 4C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 9c-2.67 0-8 1.34-8 4v3h16v-3c0-2.66-5.33-4-8-4z\"/><path d=\"M0 0h24v24H0z\" fill=\"none\"/></svg>",
+      "Group": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"48\" viewBox=\"0 0 24 26\"><path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M16.5 13c-1.2 0-3.07.34-4.5 1-1.43-.67-3.3-1-4.5-1C5.33 13 1 14.08 1 16.25V19h22v-2.75c0-2.17-4.33-3.25-6.5-3.25zm-4 4.5h-10v-1.25c0-.54 2.56-1.75 5-1.75s5 1.21 5 1.75v1.25zm9 0H14v-1.25c0-.46-.2-.86-.52-1.22.88-.3 1.96-.53 3.02-.53 2.44 0 5 1.21 5 1.75v1.25zM7.5 12c1.93 0 3.5-1.57 3.5-3.5S9.43 5 7.5 5 4 6.57 4 8.5 5.57 12 7.5 12zm0-5.5c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm9 5.5c1.93 0 3.5-1.57 3.5-3.5S18.43 5 16.5 5 13 6.57 13 8.5s1.57 3.5 3.5 3.5zm0-5.5c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2z\"/></svg>",
+      "System": "<svg viewBox=\"0 0 24 26\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M20,18c1.1,0,2-0.9,2-2V6c0-1.1-0.9-2-2-2H4C2.9,4,2,4.9,2,6v10c0,1.1,0.9,2,2,2H0v2h24v-2H20z M4,6h16v10H4V6z\"/></svg>",
+      "Business": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 26\"><path fill=\"none\" d=\"M0 0h24v24H0V0z\"/><path d=\"M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z\"/></svg>"
+    },
+    "workObjects": {
+      "Document": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 26\"><path fill=\"none\" d=\"M0 0h24v24H0V0z\"/><path d=\"M8 16h8v2H8zm0-4h8v2H8zm6-10H6c-1.1 0-2 .9-2 2v16c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z\"/></svg>",
+      "Folder": "<svg viewBox=\"0 0 24 26\" xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"none\" d=\"M0,0h24v24H0V0z\"/><path d=\"M9.17,6l2,2H20v10L4,18V6H9.17 M10,4H4C2.9,4,2.01,4.9,2.01,6L2,18c0,1.1,0.9,2,2,2h16c1.1,0,2-0.9,2-2V8c0-1.1-0.9-2-2-2 h-8L10,4L10,4z\"/></svg>",
+      "Call": "<svg viewBox=\"0 0 24 26\" xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"none\" d=\"M0,0h24v24H0V0z\"/><path d=\"M6.54,5C6.6,5.89,6.75,6.76,6.99,7.59l-1.2,1.2C5.38,7.59,5.12,6.32,5.03,5H6.54 M16.4,17.02c0.85,0.24,1.72,0.39,2.6,0.45 v1.49c-1.32-0.09-2.59-0.35-3.8-0.75L16.4,17.02 M7.5,3H4C3.45,3,3,3.45,3,4c0,9.39,7.61,17,17,17c0.55,0,1-0.45,1-1v-3.49\tc0-0.55-0.45-1-1-1c-1.24,0-2.45-0.2-3.57-0.57c-0.1-0.04-0.21-0.05-0.31-0.05c-0.26,0-0.51,0.1-0.71,0.29l-2.2,2.2 c-2.83-1.45-5.15-3.76-6.59-6.59l2.2-2.2C9.1,8.31,9.18,7.92,9.07,7.57C8.7,6.45,8.5,5.25,8.5,4C8.5,3.45,8.05,3,7.5,3L7.5,3z\"/></svg>",
+      "Email": "<svg viewBox=\"0 0 24 26\" xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"none\" d=\"M0,0h24v24H0V0z\"/><path fill-opacity=\"0.9\" d=\"M12,1.95c-5.52,0-10,4.48-10,10s4.48,10,10,10h5v-2h-5c-4.34,0-8-3.66-8-8s3.66-8,8-8s8,3.66,8,8v1.43 c0,0.79-0.71,1.57-1.5,1.57S17,14.17,17,13.38v-1.43c0-2.76-2.24-5-5-5s-5,2.24-5,5s2.24,5,5,5c1.38,0,2.64-0.56,3.54-1.47 c0.65,0.89,1.77,1.47,2.96,1.47c1.97,0,3.5-1.6,3.5-3.57v-1.43C22,6.43,17.52,1.95,12,1.95z M12,14.95c-1.66,0-3-1.34-3-3 s1.34-3,3-3s3,1.34,3,3S13.66,14.95,12,14.95z\"/></svg>",
+      "Conversation": "<svg height=\"48\" viewBox=\"0 0 24 26\" width=\"24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h24v24H0V0z\" fill=\"none\"/><path d=\"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z\"/></svg>",
+      "Info": "<svg height=\"48\" viewBox=\"0 0 24 26\" width=\"24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M11 17h2v-6h-2v6zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zM11 9h2V7h-2v2z\"/></svg>",
+      "Truck": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 26\"><path fill=\"none\" d=\"M0 0h24v24H0V0z\"/><path d=\"M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zm-.5 1.5l1.96 2.5H17V9.5h2.5zM6 18c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm2.22-3c-.55-.61-1.33-1-2.22-1s-1.67.39-2.22 1H3V6h12v9H8.22zM18 18c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z\"/></svg>",
+      "Problem": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 26\"><path fill=\"none\" d=\"M0 0h24v24H0V0z\"/><path d=\"M12 5.99L19.53 19H4.47L12 5.99M12 2L1 21h22L12 2zm1 14h-2v2h2v-2zm0-6h-2v4h2v-4z\"/></svg>",
+      "Key": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 26\"><path fill=\"none\" d=\"M0 0h24v24H0V0z\"/><path d=\"M22 19h-6v-4h-2.68c-1.14 2.42-3.6 4-6.32 4-3.86 0-7-3.14-7-7s3.14-7 7-7c2.72 0 5.17 1.58 6.32 4H24v6h-2v4zm-4-2h2v-4h2v-2H11.94l-.23-.67C11.01 8.34 9.11 7 7 7c-2.76 0-5 2.24-5 5s2.24 5 5 5c2.11 0 4.01-1.34 4.71-3.33l.23-.67H18v4zM7 15c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3zm0-4c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z\"/></svg>",
+      "Receipt": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 28\"><path fill=\"none\" d=\"M0 0h24v24H0V0z\"/><path d=\"M19.5 3.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2 4.5 3.5 3 2v20l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2l-1.5 1.5zM19 19.09H5V4.91h14v14.18zM6 15h12v2H6zm0-4h12v2H6zm0-4h12v2H6z\"/></svg>",
+      "Signal": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 26\"><path fill=\"none\" d=\"M0 0h24v24H0V0z\"/><circle cx=\"6.18\" cy=\"17.82\" r=\"2.18\"/><path d=\"M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83c0-8.59-6.97-15.56-15.56-15.56zm0 5.66v2.83c3.9 0 7.07 3.17 7.07 7.07h2.83c0-5.47-4.43-9.9-9.9-9.9z\"/></svg>"
+    }
+  },
+  "dst": [
+    {
+      "type": "domainStory:actorPerson",
+      "name": "Dispatcher",
+      "id": "shape_0001",
+      "x": -618,
+      "y": -38
+    },
+    {
+      "type": "domainStory:actorBusiness",
+      "name": "Courier company",
+      "id": "shape_0002",
+      "x": 542,
+      "y": -38
+    },
+    {
+      "type": "domainStory:actorSystem",
+      "name": "Shipping-service",
+      "id": "shape_0003",
+      "x": -38,
+      "y": -38
+    },
+    {
+      "type": "domainStory:workObjectTruck",
+      "name": "Parcel",
+      "id": "shape_0004",
+      "x": 252,
+      "y": 172
+    },
+    {
+      "type": "domainStory:workObjectProblem",
+      "name": "Stalled shipment",
+      "id": "shape_0005",
+      "x": -328,
+      "y": -18,
+      "pickedColor": "#c8341bff"
+    },
+    {
+      "type": "domainStory:workObjectKey",
+      "name": "Dispatch lock",
+      "id": "shape_0006",
+      "x": -258,
+      "y": -228,
+      "pickedColor": "#c8341bff"
+    },
+    {
+      "type": "domainStory:workObjectReceipt",
+      "name": "Delivery",
+      "id": "shape_0007",
+      "x": -118,
+      "y": -228,
+      "pickedColor": "#c8341bff"
+    },
+    {
+      "type": "domainStory:workObjectSignal",
+      "name": "Parcel delivered",
+      "id": "shape_0008",
+      "x": 42,
+      "y": -228,
+      "pickedColor": "#c8341bff"
+    },
+    {
+      "type": "domainStory:workObjectKey",
+      "name": "Dispatch lock",
+      "id": "shape_0009",
+      "x": 182,
+      "y": -228,
+      "pickedColor": "#c8341bff"
+    },
+    {
+      "type": "domainStory:textAnnotation",
+      "name": "",
+      "id": "shape_0010",
+      "x": -465,
+      "y": -364,
+      "text": "For 5 minutes, so a second dispatch with another key can't get in before the shipment is saved.",
+      "number": 108,
+      "width": 210,
+      "height": 108
+    },
+    {
+      "type": "domainStory:textAnnotation",
+      "name": "",
+      "id": "shape_0011",
+      "x": -225,
+      "y": -424,
+      "text": "In the shipment, built from what the parcel was sent with and dated deliveredAt.",
+      "number": 89,
+      "width": 210,
+      "height": 89
+    },
+    {
+      "type": "domainStory:textAnnotation",
+      "name": "",
+      "id": "shape_0012",
+      "x": 45,
+      "y": -443,
+      "text": "ParcelDeliveredEvent, and ShipmentStalledParcelSettledEvent follows it. When an earlier save went through, only the settled event goes out.",
+      "number": 146,
+      "width": 210,
+      "height": 146
+    },
+    {
+      "type": "domainStory:textAnnotation",
+      "name": "",
+      "id": "shape_0013",
+      "x": 285,
+      "y": -343,
+      "text": "After a failed delete the lock keeps a dispatch the shipment has answered, and the next dispatch or report run removes it.",
+      "number": 127,
+      "width": 210,
+      "height": 127
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "searches",
+      "id": "connection_0014",
+      "pickedColor": "black",
+      "waypoints": [
+        {
+          "original": {
+            "x": -580,
+            "y": 0
+          },
+          "x": -542,
+          "y": 9
+        },
+        {
+          "original": {
+            "x": 290,
+            "y": 210
+          },
+          "x": 252,
+          "y": 200
+        }
+      ],
+      "source": "shape_0001",
+      "target": "shape_0004",
+      "multipleNumberAllowed": false,
+      "number": 1
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "at",
+      "id": "connection_0015",
+      "pickedColor": "black",
+      "waypoints": [
+        {
+          "original": {
+            "x": 290,
+            "y": 210
+          },
+          "x": 328,
+          "y": 182
+        },
+        {
+          "original": {
+            "x": 580,
+            "y": 0
+          },
+          "x": 513,
+          "y": 48
+        }
+      ],
+      "source": "shape_0004",
+      "target": "shape_0002",
+      "multipleNumberAllowed": false
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "settles",
+      "id": "connection_0016",
+      "pickedColor": "#c8341bff",
+      "waypoints": [
+        {
+          "original": {
+            "x": -580,
+            "y": 0
+          },
+          "x": -542,
+          "y": 2
+        },
+        {
+          "original": {
+            "x": -290,
+            "y": 20
+          },
+          "x": -328,
+          "y": 17
+        }
+      ],
+      "source": "shape_0001",
+      "target": "shape_0005",
+      "multipleNumberAllowed": false,
+      "number": 2
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "with outcome Delivered, the courier's id and deliveredAt via",
+      "id": "connection_0017",
+      "pickedColor": "#c8341bff",
+      "waypoints": [
+        {
+          "original": {
+            "x": -290,
+            "y": 20
+          },
+          "x": -252,
+          "y": 17
+        },
+        {
+          "original": {
+            "x": 0,
+            "y": 0
+          },
+          "x": -38,
+          "y": 2
+        }
+      ],
+      "source": "shape_0005",
+      "target": "shape_0003",
+      "multipleNumberAllowed": false
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "holds",
+      "id": "connection_0018",
+      "pickedColor": "#c8341bff",
+      "waypoints": [
+        {
+          "original": {
+            "x": 0,
+            "y": 0
+          },
+          "x": -38,
+          "y": -32
+        },
+        {
+          "original": {
+            "x": -220,
+            "y": -190
+          },
+          "x": -162,
+          "y": -140
+        }
+      ],
+      "source": "shape_0003",
+      "target": "shape_0006",
+      "multipleNumberAllowed": false,
+      "number": 3
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "records",
+      "id": "connection_0019",
+      "pickedColor": "#c8341bff",
+      "waypoints": [
+        {
+          "original": {
+            "x": 0,
+            "y": 0
+          },
+          "x": -16,
+          "y": -38
+        },
+        {
+          "original": {
+            "x": -80,
+            "y": -190
+          },
+          "x": -58,
+          "y": -138
+        }
+      ],
+      "source": "shape_0003",
+      "target": "shape_0007",
+      "multipleNumberAllowed": false,
+      "number": 4
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "publishes",
+      "id": "connection_0020",
+      "pickedColor": "#c8341bff",
+      "waypoints": [
+        {
+          "original": {
+            "x": 0,
+            "y": 0
+          },
+          "x": 16,
+          "y": -38
+        },
+        {
+          "original": {
+            "x": 80,
+            "y": -190
+          },
+          "x": 58,
+          "y": -138
+        }
+      ],
+      "source": "shape_0003",
+      "target": "shape_0008",
+      "multipleNumberAllowed": false,
+      "number": 5
+    },
+    {
+      "type": "domainStory:activity",
+      "name": "deletes",
+      "id": "connection_0021",
+      "pickedColor": "#c8341bff",
+      "waypoints": [
+        {
+          "original": {
+            "x": 0,
+            "y": 0
+          },
+          "x": 38,
+          "y": -32
+        },
+        {
+          "original": {
+            "x": 220,
+            "y": -190
+          },
+          "x": 162,
+          "y": -140
+        }
+      ],
+      "source": "shape_0003",
+      "target": "shape_0009",
+      "multipleNumberAllowed": false,
+      "number": 6
+    },
+    {
+      "type": "domainStory:connection",
+      "name": "",
+      "id": "connection_0022",
+      "waypoints": [
+        {
+          "original": {
+            "x": -220,
+            "y": -190
+          },
+          "x": -258,
+          "y": -222
+        },
+        {
+          "original": {
+            "x": -360,
+            "y": -310
+          },
+          "x": -297,
+          "y": -256
+        }
+      ],
+      "source": "shape_0006",
+      "target": "shape_0010"
+    },
+    {
+      "type": "domainStory:connection",
+      "name": "",
+      "id": "connection_0023",
+      "waypoints": [
+        {
+          "original": {
+            "x": -80,
+            "y": -190
+          },
+          "x": -88,
+          "y": -228
+        },
+        {
+          "original": {
+            "x": -120,
+            "y": -380
+          },
+          "x": -110,
+          "y": -335
+        }
+      ],
+      "source": "shape_0007",
+      "target": "shape_0011"
+    },
+    {
+      "type": "domainStory:connection",
+      "name": "",
+      "id": "connection_0024",
+      "waypoints": [
+        {
+          "original": {
+            "x": 80,
+            "y": -190
+          },
+          "x": 94,
+          "y": -228
+        },
+        {
+          "original": {
+            "x": 150,
+            "y": -370
+          },
+          "x": 121,
+          "y": -297
+        }
+      ],
+      "source": "shape_0008",
+      "target": "shape_0012"
+    },
+    {
+      "type": "domainStory:connection",
+      "name": "",
+      "id": "connection_0025",
+      "waypoints": [
+        {
+          "original": {
+            "x": 220,
+            "y": -190
+          },
+          "x": 258,
+          "y": -210
+        },
+        {
+          "original": {
+            "x": 390,
+            "y": -280
+          },
+          "x": 285,
+          "y": -224
+        }
+      ],
+      "source": "shape_0009",
+      "target": "shape_0013"
+    },
+    {
+      "info": "TO-BE · fine-grained · digitalized\nThe dispatcher has looked the parcel up at the courier and it shows as delivered. Made-up names, drawn to cover a long preposition on an edge, an identifier wider than a note and a fan of four arrows out of one system."
+    },
+    {
+      "version": "3.0.0"
+    }
+  ]
+}
+ </DST> -->
