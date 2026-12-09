@@ -599,11 +599,16 @@ def _gather_frames(nodes):
 
 def _way_out(inner, outer):
     """The shortest move that takes box inner clear of box outer, as (dx, dy)."""
+    return _ways_out(inner, outer)[0]
+
+
+def _ways_out(inner, outer):
+    """The four moves that take box inner clear of box outer, shortest first."""
     ix, iy, iw, ih = inner
     ox, oy, ow, oh = outer
     moves = ((ox - FRAME_GAP - (ix + iw), 0.0), (ox + ow + FRAME_GAP - ix, 0.0),
              (0.0, oy - FRAME_GAP - (iy + ih)), (0.0, oy + oh + FRAME_GAP - iy))
-    return min(moves, key=lambda m: abs(m[0]) + abs(m[1]))
+    return sorted(moves, key=lambda m: abs(m[0]) + abs(m[1]))
 
 
 def _clear_frames(nodes):
@@ -630,6 +635,7 @@ def _clear_frames(nodes):
                 break
             stuck.add((earlier, later))
         if moved:
+            stuck.clear()
             continue
         for key, members in frames.items():
             for n in nodes.values():
@@ -638,8 +644,9 @@ def _clear_frames(nodes):
                     continue
                 dx, dy = _way_out(_footprint(n), rects[key])
                 gap = lambda: _overlap_area(_grown(_footprint(n), FRAME_GAP), rect(key))
-                # A stranger only steps out onto free ground
-                step = lambda: _try([n], dx, dy, gap) if _free_at(n, dx, dy, nodes) else False
+                # A stranger only steps out onto free ground, by the nearest side that has some
+                step = lambda: any(_try([n], mx, my, gap) for mx, my in _ways_out(_footprint(n), rects[key])
+                                   if _free_at(n, mx, my, nodes))
                 if n.kind == "wo" and n.frame is None:
                     moved = step() or _try(members, -dx, -dy, gap)
                 else:
@@ -651,6 +658,8 @@ def _clear_frames(nodes):
                 break
         if not moved:
             return
+        # A move elsewhere can open a way the pins blocked before
+        stuck.clear()
 
 
 def _try(shapes, dx, dy, gap):

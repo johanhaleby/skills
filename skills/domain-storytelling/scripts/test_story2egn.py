@@ -269,6 +269,28 @@ class WritesWhatEgonReads(unittest.TestCase):
         for a, b in itertools.combinations(nodes.values(), 2):
             self.assertFalse(S._overlap(a.box, b.box, pad=0), f"{a.name} and {b.name} overlap")
 
+    def assert_no_stranger_inside_a_frame(self, spec):
+        nodes, edges, notes, groups = model(spec)
+        for key, members in S._frames(nodes).items():
+            x, y, w, h = S.frame_rect(members, [n for n in notes if n.anchor in members], members[0].frame_name)
+            for n in nodes.values():
+                if n.frame != key:
+                    self.assertFalse(x < n.cx < x + w and y < n.cy < y + h,
+                                     f"{n.name} sits inside the frame {members[0].frame_name}")
+
+    def test_a_stranger_in_a_pinned_frame_steps_out_by_another_side_when_the_nearest_is_blocked(self):
+        spec = framed_story(["Ann", "Bob", "Cy", "Dee"], [{"name": "One", "members": ["Cy"]}])
+        spec["actors"][2]["at"] = [-2, -1]
+        self.assert_no_stranger_inside_a_frame(spec)
+
+    def test_a_move_by_one_frame_lets_another_clear_a_stranger_it_could_not_before(self):
+        spec = framed_story(["Ann", "Bob", "Cy", "Dee"],
+                            [{"name": "One", "members": ["Ann", "Dee"]}, {"name": "Two", "members": ["Bob"]}])
+        for actor, cell in zip(spec["actors"], ([-2, 2], [-1, 1], [-1, 0], None)):
+            if cell:
+                actor["at"] = cell
+        self.assert_no_stranger_inside_a_frame(spec)
+
     def test_the_canvas_holds_a_frame_whose_name_is_wider_than_everything_in_it(self):
         spec = framed_story(["Ann"], [{"name": "Subdomain " + "x" * 90, "members": ["Ann"]}],
                             steps=[("Ann", "Form", "Document", None)])

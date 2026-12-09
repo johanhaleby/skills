@@ -17,8 +17,8 @@
 <path d="M-178 252 L-137 122" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="-157" y="178" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">in</text>
 <path d="M-82 79 L152 131" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="35" y="96" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">hands</text><circle cx="-48" cy="86" r="14" fill="#1b1b1b"/><text x="-48" y="91" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">5</text>
 <path d="M228 133 L372 107" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="300" y="111" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">to</text>
-<path d="M448 73 L512 27" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="467" y="23" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">transfers</text><circle cx="457" cy="66" r="14" fill="#1b1b1b"/><text x="457" y="71" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">6</text>
-<path d="M512 -27 L448 -73" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="480" y="-59" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">via</text>
+<path d="M448 133 L512 187" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="427" y="213" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">transfers</text><circle cx="469" cy="127" r="14" fill="#1b1b1b"/><text x="469" y="132" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">6</text>
+<path d="M533 182 L431 -53" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="482" y="56" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">via</text>
 <path d="M372 -134 L38 -436" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="205" y="-294" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">confirms</text><circle cx="323" cy="-178" r="14" fill="#1b1b1b"/><text x="323" y="-173" font-size="15" text-anchor="middle" fill="#ffffff" font-weight="600">7</text>
 <path d="M-38 -450 L-372 -270" fill="none" stroke="#1b1b1b" stroke-width="1.6" marker-end="url(#tip)"/><text x="-205" y="-369" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">to</text>
 <path d="M-288 -143 L-372 -217" fill="none" stroke="#6b6b6b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#tip)"/><text x="-316" y="-206" font-size="16" text-anchor="middle" fill="#6b6b6b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">is raised by</text>
@@ -48,8 +48,8 @@
 <text x="-190" y="333" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Refund</text>
 <g transform="translate(163.2,111.0) scale(2.231)" fill="#1b1b1b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></g>
 <text x="190" y="183" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Payout</text>
-<g transform="translate(523.2,-29.0) scale(2.231)" fill="#1b1b1b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M15 18.5c-2.51 0-4.68-1.42-5.76-3.5H15v-2H8.58c-.05-.33-.08-.66-.08-1s.03-.67.08-1H15V9H9.24C10.32 6.92 12.5 5.5 15 5.5c1.61 0 3.09.59 4.23 1.57L21 5.3C19.41 3.87 17.3 3 15 3c-3.92 0-7.24 2.51-8.48 6H3v2h3.06c-.04.33-.06.66-.06 1s.02.67.06 1H3v2h3.52c1.24 3.49 4.56 6 8.48 6 2.31 0 4.41-.87 6-2.3l-1.78-1.77c-1.13.98-2.6 1.57-4.22 1.57z"/></g>
-<text x="550" y="43" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Money</text>
+<g transform="translate(523.2,191.0) scale(2.231)" fill="#1b1b1b"><path fill="none" d="M0 0h24v24H0V0z"/><path d="M15 18.5c-2.51 0-4.68-1.42-5.76-3.5H15v-2H8.58c-.05-.33-.08-.66-.08-1s.03-.67.08-1H15V9H9.24C10.32 6.92 12.5 5.5 15 5.5c1.61 0 3.09.59 4.23 1.57L21 5.3C19.41 3.87 17.3 3 15 3c-3.92 0-7.24 2.51-8.48 6H3v2h3.06c-.04.33-.06.66-.06 1s.02.67.06 1H3v2h3.52c1.24 3.49 4.56 6 8.48 6 2.31 0 4.41-.87 6-2.3l-1.78-1.77c-1.13.98-2.6 1.57-4.22 1.57z"/></g>
+<text x="550" y="263" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Money</text>
 <g transform="translate(-26.8,-499.0) scale(2.231)" fill="#1b1b1b"><path fill="none" d="M0 0h24v24H0V0zm0 0h24v24H0V0z"/><path d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1z"/></g>
 <text x="0" y="-427" font-size="16" text-anchor="middle" fill="#1b1b1b" paint-order="stroke" stroke="#ffffff" stroke-width="5" stroke-linejoin="round">Transfer</text>
 <path d="M-725 -35 H-529 L-515 -21 V35 H-725 Z" fill="#fffbe6" stroke="#6b6b6b" stroke-width="1.2"/>
@@ -162,7 +162,7 @@
       "name": "Money",
       "id": "shape_0011",
       "x": 512,
-      "y": -38
+      "y": 182
     },
     {
       "type": "domainStory:workObjectThumb-up",
@@ -484,15 +484,15 @@
             "y": 100
           },
           "x": 448,
-          "y": 72
+          "y": 132
         },
         {
           "original": {
             "x": 550,
-            "y": 0
+            "y": 220
           },
           "x": 512,
-          "y": 27
+          "y": 187
         }
       ],
       "source": "shape_0004",
@@ -509,18 +509,18 @@
         {
           "original": {
             "x": 550,
-            "y": 0
+            "y": 220
           },
-          "x": 512,
-          "y": -27
+          "x": 533,
+          "y": 182
         },
         {
           "original": {
             "x": 410,
             "y": -100
           },
-          "x": 448,
-          "y": -72
+          "x": 430,
+          "y": -52
         }
       ],
       "source": "shape_0011",
