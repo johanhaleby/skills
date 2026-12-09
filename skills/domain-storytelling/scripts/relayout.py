@@ -205,7 +205,9 @@ def relayout(doc):
         for shape, line_id, from_note in note.links:
             line = copy.copy(note)
             if shape is not note.anchor:
-                line.anchor, line.leader = shape, None
+                others = [n for n in notes if n is not note]
+                line.anchor = shape
+                line.leader = S._clear_leader(shape, note.cx, note.cy, nodes.values(), others, edges, rich=True)
             points = S.note_waypoints(line)
             geometry[line_id] = {"waypoints": points[::-1] if from_note else points}
     for gid, members in groups:

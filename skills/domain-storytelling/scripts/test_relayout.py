@@ -210,6 +210,18 @@ class PlacesNotesJoinedByConnections(unittest.TestCase):
                 self.assertNotEqual(waypoints, by_id(doc, cid)["waypoints"])
                 self.assertTrue(reaches_box(waypoints[0], box) or reaches_box(waypoints[-1], box))
 
+    def test_the_line_to_the_second_shape_goes_round_a_shape_standing_in_its_way(self):
+        doc = library_story(note("n"), line("c1", "m", "n"), line("c2", "n", "l"))
+        out, _ = R.relayout(doc)
+        waypoints = by_id(out, "c2")["waypoints"]
+        box = by_id(out, "folder")
+        self.assertGreater(len(waypoints), 2)
+        for start, end in zip(waypoints, waypoints[1:]):
+            for step in range(101):
+                point = {"x": start["x"] + (end["x"] - start["x"]) * step / 100,
+                         "y": start["y"] + (end["y"] - start["y"]) * step / 100}
+                self.assertFalse(reaches_box(point, {**box, "width": 76, "height": 76}, slack=0))
+
 
 class CommandLine(unittest.TestCase):
     def run_main(self, *argv):
