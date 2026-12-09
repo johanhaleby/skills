@@ -16,6 +16,7 @@ import story2egn as S
 
 ICONS = json.loads(S.ICONS_PATH.read_text(encoding="utf-8"))
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+HUB_NOT_OPENER = Path(__file__).resolve().parent / "fixtures" / "hub-not-opener.story.json"
 
 STORY = {
     "title": "Order coffee",
@@ -704,6 +705,69 @@ class SaysWhenAShapeSharesAName(unittest.TestCase):
         self.assertEqual(1, len(dict.fromkeys(names_reported(spec))))
 
 
+class CountsArrowsThatCrossAwayFromTheirSharedShape(unittest.TestCase):
+    """Two arrows out of one hub meet at its shape, which is no crossing, but a bowed one
+    can swing over its neighbour further out."""
+
+    def arrows(self, second):
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        one.cx, one.cy, two.cx, two.cy = 0, 400, 100, 500
+        first = S.Edge(hub, one)
+        first.path = ("line", (0, 0), (0, 400))
+        other = S.Edge(hub, two)
+        other.path = second
+        return first, other
+
+    def test_a_bowed_arrow_swinging_over_its_neighbour_far_from_the_hub_crosses_it(self):
+        bowed = ("cubic", (0, 0), (300, 100), (-300, 300), (100, 500))
+
+        self.assertTrue(S._paths_cross(*self.arrows(bowed)))
+
+    def test_two_arrows_crossing_in_open_space_beside_the_hub_cross(self):
+        # Right of the icon and clear of the name, so it is a crossing however close to the hub.
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        first, other = S.Edge(hub, one), S.Edge(hub, two)
+        first.path = ("line", (45, 0), (300, 0))
+        other.path = ("cubic", (45, -20), (60, -10), (60, 10), (45, 20))
+
+        self.assertTrue(S._paths_cross(first, other))
+
+    def test_two_straight_arrows_fanning_out_of_one_hub_do_not_cross(self):
+        self.assertFalse(S._paths_cross(*self.arrows(("line", (0, 0), (100, 500)))))
+
+    def test_a_crossing_on_a_segment_that_starts_on_the_name_still_counts(self):
+        # The long line's first sampled segment starts under the name, but the crossing is
+        # below it, clear of both the icon and the name.
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        first, other = S.Edge(hub, one), S.Edge(hub, two)
+        first.path = ("line", (-5, 45), (-1200, 95))
+        other.path = ("line", (-22, 60), (-22, 30))
+
+        self.assertTrue(S._paths_cross(first, other))
+
+    def test_two_arrows_that_only_touch_where_they_attach_to_the_hub_do_not_cross(self):
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        attach = (0.0, 60.0)
+        incoming, outgoing = S.Edge(one, hub), S.Edge(hub, two)
+        incoming.path = ("line", (300, 60), attach)
+        for degrees in (195, 225, 270):
+            with self.subTest(degrees=degrees):
+                angle = math.radians(degrees)
+                end = (attach[0] + 300 * math.cos(angle), attach[1] + 300 * math.sin(angle))
+                outgoing.path = ("line", attach, end)
+
+                self.assertFalse(S._paths_cross(incoming, outgoing))
+
+    def test_a_crossing_beside_one_arrows_attachment_counts_when_the_other_attaches_elsewhere(self):
+        # The crossing is 3.5 px from the first arrow's attach point but 20 px from the second's.
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        first, other = S.Edge(hub, one), S.Edge(hub, two)
+        first.path = ("line", (0, 60), (0, 360))
+        other.path = ("line", (20, 60), (-200, 98.5))
+
+        self.assertTrue(S._paths_cross(first, other))
+
+
 class SeatsTheCastInReadingOrder(unittest.TestCase):
     """Sequence is carried by the numbers, but the eye still has to travel between them,
     and first-appearance order can put sentence five on the right and six on the left."""
@@ -717,16 +781,49 @@ class SeatsTheCastInReadingOrder(unittest.TestCase):
         nodes, edges, _, _ = model(spec)
         return S._eye_travel(S._steps(edges), {n.key: (n.cx, n.cy) for n in nodes.values()})
 
-    def test_every_seating_considered_keeps_the_opener_in_its_seat(self):
-        # The one hard constraint. Every candidate has to respect it, not just the winner.
-        spec = json.loads((EXAMPLES / "oversized.story.json").read_text())
+    def candidates(self, story):
+        """The seatings considered for a story, and the seat indexes its ring offers the opener,
+        read the way _seatings reads them: the first seat, and the leftmost of the outer actors."""
+        spec = json.loads((EXAMPLES / story).read_text())
         nodes, edges, _, _ = model(spec)
+        _, others, _ = S._cast(nodes, edges)
+        today = [a.key for a in others]
+        S.layout(nodes, edges, today)
+        places = [(a.cx, a.cy) for a in others]
+        leftmost = min(range(len(places)), key=lambda i: places[i])
         opener = min((e for e in edges if e.number is not None), key=lambda e: e.number).src
         _, ranked = S._seatings(nodes, edges)
+        return opener, leftmost, [seating.index(opener.key) for _, seating in ranked]
 
-        self.assertTrue(ranked)
-        for _, seating in ranked:
-            self.assertEqual(opener.key, seating[0])
+    def test_every_seating_considered_seats_the_opener_first_or_leftmost(self):
+        # The opener opens the story on the left, which is either the ring's first seat or, on
+        # a tilted ring, a seat further round. Every candidate has to respect it, not just the winner.
+        opener, leftmost, seats = self.candidates("oversized.story.json")
+
+        self.assertTrue(seats)
+        self.assertNotEqual(0, leftmost)
+        self.assertEqual({0, leftmost}, set(seats))
+
+    def test_a_ring_whose_first_seat_is_leftmost_keeps_the_opener_in_it(self):
+        # One group of candidates, as before the leftmost seat was tried.
+        opener, leftmost, seats = self.candidates("hub-system.story.json")
+
+        self.assertEqual(0, leftmost)
+        self.assertTrue(seats)
+        self.assertEqual({0}, set(seats))
+
+    def test_the_opener_is_the_leftmost_actor_when_another_actor_holds_the_middle(self):
+        # A busy system actor takes the hub, so the opener sits on the ring, and a reader finds
+        # sentence one on the left only if no other actor sits further left than it.
+        spec = json.loads((HUB_NOT_OPENER).read_text())
+        nodes, edges, _, _ = model(spec)
+        opener = min((e for e in edges if e.number is not None), key=lambda e: e.number).src
+        hero, _, _ = S._cast(nodes, edges)
+        actors = [n for n in nodes.values() if n.kind == "actor"]
+
+        self.assertIsNot(opener, hero)
+        self.assertEqual([], [a.name for a in actors if a is not opener and a.cx <= opener.cx])
+        self.assertEqual(0, S._crossings(edges))
 
     def test_a_better_seating_is_taken_when_one_exists(self):
         # Asserted as a comparison, so it survives the layout being retuned.

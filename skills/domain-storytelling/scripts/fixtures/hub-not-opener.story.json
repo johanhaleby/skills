@@ -1,0 +1,29 @@
+{
+ "title": "Join the gym through its app",
+ "scope": {"granularity": "fine-grained", "time": "TO-BE", "purity": "digitalized"},
+ "description": "A guest becomes a member, and the gym app sits between every step.",
+ "actors": [
+  {"name": "Guest", "icon": "Person"},
+  {"name": "Gym app", "icon": "System"},
+  {"name": "Sign-in service", "icon": "System"},
+  {"name": "Membership check", "icon": "System"},
+  {"name": "Member register", "icon": "System"},
+  {"name": "Member", "icon": "Person"}
+ ],
+ "sentences": [
+  {"n": 1, "from": "Guest", "verb": "finds", "object": {"name": "Club", "icon": "Place"}, "prep": "in", "to": "Gym app"},
+  {"n": 2, "from": "Gym app", "verb": "lists", "object": {"name": "Membership plans", "icon": "View-List"}, "prep": "to", "to": "Guest"},
+  {"n": 3, "from": "Guest", "verb": "picks", "object": {"name": "Member plan", "icon": "Label"}, "chain": [{"prep": "then", "object": {"name": "Continue", "icon": "Update"}}], "prep": "to", "to": "Gym app"},
+  {"n": 4, "from": "Gym app", "verb": "shows", "object": {"name": "Sign-in page", "icon": "Desktop"}, "prep": "to", "to": "Guest"},
+  {"n": 5, "from": "Guest", "verb": "signs in with", "object": {"name": "Credentials", "icon": "Key"}, "prep": "at", "to": "Sign-in service"},
+  {"n": 6, "from": "Sign-in service", "verb": "redirects to", "object": {"name": "Next step", "icon": "Circle-Arrows"}, "prep": "in", "to": "Gym app"},
+  {"n": 7, "from": "Gym app", "verb": "sends", "object": {"name": "Guest details", "icon": "Folder"}, "prep": "to", "to": "Membership check"},
+  {"n": 8, "from": "Membership check", "verb": "forwards", "object": {"name": "Register lookup", "icon": "Search"}, "prep": "to", "to": "Member register"},
+  {"n": 9, "from": "Member register", "verb": "returns", "object": {"name": "Register answer", "icon": "Assessment"}, "prep": "to", "to": "Membership check"},
+  {"n": 10, "from": "Membership check", "verb": "confirms", "object": {"name": "Membership answer", "icon": "Thumb-up"}, "prep": "to", "to": "Gym app"},
+  {"n": 11, "from": "Gym app", "verb": "shows", "object": {"name": "Locker choice", "icon": "Grid"}, "prep": "to", "to": "Member"},
+  {"n": 12, "from": "Gym app", "verb": "shows", "object": {"name": "Summary page", "icon": "Document"}, "prep": "to", "to": "Member"},
+  {"n": 13, "from": "Member", "verb": "buys", "object": {"name": "Membership", "icon": "Receipt"}, "prep": "from", "to": "Gym app"},
+  {"n": 14, "from": "Gym app", "verb": "shows", "object": {"name": "Welcome page", "icon": "Favorite"}, "prep": "to", "to": "Member"}
+ ]
+}
