@@ -70,7 +70,7 @@ NAME_GAP = 4                   # clearance between a name and an arrow that star
 DETOUR_RATIO = 1.15     # a route this much longer than the straight line is a detour...
 DETOUR_SLACK = 60       # ...once it also wastes this many pixels
 SEATING_LIMIT = 8               # outer actors, past which the seatings outnumber what is worth ranking
-TRIALS = 8                      # seatings worth drawing in full before keeping the one we have
+TRIALS = 8                      # seatings per opener seat worth drawing in full before keeping the one we have
 CANVAS_PAD = 90                 # margin around the drawing, and the band's own left inset
 COLUMN = 760.0                  # the width a review brief embeds a picture into
 LEGIBLE = 7.0                   # the smallest a name may render at once it is force-fit there
@@ -472,7 +472,9 @@ def layout(nodes, edges, seating=None):
     rx, ry = radius * 1.35, radius * 0.82
     # Sequence is carried by the numbers, but the eye still starts on the left, so
     # the ring is turned to open the story there. Whoever speaks first takes the
-    # leftmost seat and the ring is walked leftwards from it. When the protagonist
+    # first seat and the ring is walked leftwards from it. The tilt below can leave
+    # another seat further left in a cast of five or more, and the seating search
+    # tries the opener there too. When the protagonist
     # is the one who speaks first it already holds the middle, so sentence one has
     # to run outwards instead and the ring is walked the other way.
     numbered = [e for e in edges if e.number is not None]
@@ -944,9 +946,19 @@ def _hits(r, e, nodes):
 
 def _paths_cross(one, two):
     """Whether two routed arrows cross away from a shared endpoint."""
-    if one.src in (two.src, two.dst) or one.dst in (two.src, two.dst):
-        return False
-    return _routes_cross(one.path, two.path)
+    shared = [n for n in (one.src, one.dst) if n in (two.src, two.dst)]
+    if not shared:
+        return _routes_cross(one.path, two.path)
+    # Two arrows out of one hub meet at its shape, which is no crossing, but a bowed one can
+    # still swing over its neighbour further out, so only the part next to the shape is ignored.
+    def away(p):
+        return all(math.hypot(p[0] - n.cx, p[1] - n.cy) > SHAPE for n in shared)
+
+    def clear_of_shared(path):
+        pts = sample(path)
+        return [(p, q) for p, q in zip(pts, pts[1:]) if away(p) and away(q)]
+    return any(_segments_cross(p, q, r, t)
+               for p, q in clear_of_shared(one.path) for r, t in clear_of_shared(two.path))
 
 
 def _routes_cross(one, two, n=48):
@@ -1385,11 +1397,14 @@ def _make_room_for_notes(nodes, edges, notes):
 
 
 def _seatings(nodes, edges):
-    """The seating the ring gave, and every alternative ranked by how far the eye travels.
+    """The seating the ring gave, and the alternatives that travel least, best first.
 
-    The opener keeps the leftmost seat, because that is what opens the story there.
+    The opener keeps the first seat, because that is what opens the story on the left. A tilted
+    ring of five or more puts that seat up and to the left of another one, and then the opener
+    is also tried in the leftmost seat, with the best few of each kept, so one seat's
+    alternatives cannot crowd the other's out of the trials.
     Ranking is cheap and ranks travel well, but it cannot see whether a seating drops one
-    shape on another, so the caller draws the best few for real before believing any of them.
+    shape on another, so the caller draws these for real before believing any of them.
     """
     hero, others, _ = _cast(nodes, edges)
     today = [a.key for a in others]
@@ -1403,17 +1418,21 @@ def _seatings(nodes, edges):
     numbered = [e for e in edges if e.number is not None]
     opener = min(numbered, key=lambda e: e.number).src if numbered else hero
     pinned = today.index(opener.key) if opener.key in today else None
+    leftmost = min(range(len(places)), key=lambda i: places[i])
     steps = _steps(edges)
 
     ranked = []
-    for perm in itertools.permutations(range(len(others))):
-        if pinned is not None and perm[pinned] != 0:
-            continue
-        seat = {today[i]: places[perm[i]] for i in range(len(others))}
-        seat[hero.key] = (0.0, 0.0)
-        ranked.append((_eye_travel(steps, seat),
-                       [today[j] for j in sorted(range(len(others)), key=lambda j: perm[j])]))
-    ranked.sort(key=lambda r: r[0])
+    for first in sorted({0, leftmost} if pinned is not None else {0}):
+        group = []
+        for perm in itertools.permutations(range(len(others))):
+            if pinned is not None and perm[pinned] != first:
+                continue
+            seat = {today[i]: places[perm[i]] for i in range(len(others))}
+            seat[hero.key] = (0.0, 0.0)
+            group.append((_eye_travel(steps, seat),
+                          [today[j] for j in sorted(range(len(others)), key=lambda j: perm[j])]))
+        group.sort(key=lambda r: r[0])
+        ranked += group[:TRIALS]
     return today, ranked
 
 
@@ -1445,14 +1464,21 @@ def _keep_the_best_seating(nodes, edges, notes):
         return
 
     steps = _steps(edges)
+    hero, others, _ = _cast(nodes, edges)
+    numbered = [e for e in edges if e.number is not None]
+    opener = min(numbered, key=lambda e: e.number).src if numbered else hero
 
     def cost():
         layout_only = check_geometry(nodes, edges, [], "", quiet=True)
-        # Faults first. Then the ink spent on arrows, because a seating that sends one arrow
-        # round the whole board is worse than one that keeps every arrow near its two ends.
+        # Faults first, and an opener with another actor further left is one of them, because
+        # a reader who cannot find sentence one reads the rest out of order. Between equal
+        # counts the seating that opens on the left wins. Then the ink spent on arrows,
+        # because a seating that sends one arrow round the whole board is worse than one that
+        # keeps every arrow near its two ends.
+        hidden_start = int(opener is not hero and any(a.cx < opener.cx for a in others))
         run = sum(math.hypot(b[0] - a[0], b[1] - a[1])
                   for e in edges for a, b in zip(sample(e.path), sample(e.path)[1:]))
-        return (len(layout_only) + _crossings(edges), round(run),
+        return (len(layout_only) + _crossings(edges) + hidden_start, hidden_start, round(run),
                 _eye_travel(steps, {n.key: (n.cx, n.cy) for n in nodes.values()}))
 
     def draw_without_notes(seating):
@@ -1461,7 +1487,7 @@ def _keep_the_best_seating(nodes, edges, notes):
         assign_labels(nodes, edges)
 
     best, winner = cost(), today
-    for _, seating in ranked[:TRIALS]:
+    for _, seating in ranked:
         if seating == today:
             continue
         draw_without_notes(seating)

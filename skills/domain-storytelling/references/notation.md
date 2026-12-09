@@ -83,6 +83,12 @@ protagonist is the one who speaks first it already holds the middle, so sentence
 outwards and the ring turns the other way. None of that adds meaning. The numbers remain
 the only order.
 
+When someone else holds the middle, typically a system that most sentences pass through,
+the generator tries to seat the actor who speaks first with no other actor further left
+of it, because a reader looking for sentence one starts at the left edge. A seating that
+hides the opener counts that as one fault, the same as one crossing, and between two
+seatings with equally many faults the one that opens on the left wins.
+
 Two sentences that genuinely happen at the same time carry the same number, and any number
 of sentences can share one. That is the notation's only way to say "at the same time",
 because there is no fork and no join to draw. Use it when neither step waits for the other,
