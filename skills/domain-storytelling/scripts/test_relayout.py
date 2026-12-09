@@ -42,6 +42,43 @@ def stories_without_groups():
             if "groups" not in json.loads(p.read_text(encoding="utf-8"))]
 
 
+def shape(eid, kind, name):
+    return {"type": f"domainStory:{kind}", "name": name, "id": eid, "x": 0, "y": 0}
+
+
+def arrow(eid, source, target, name, number=None):
+    return {"type": R.ACTIVITY, "name": name, "id": eid, "source": source, "target": target,
+            "number": number, "waypoints": [{"x": 0, "y": 0}, {"x": 0, "y": 0}]}
+
+
+def note(eid, text="Due back after three weeks"):
+    return {"type": R.NOTE, "name": "", "id": eid, "x": 0, "y": 0, "text": text,
+            "width": 180, "height": 60}
+
+
+def line(eid, source, target):
+    return {"type": R.CONNECTION, "name": "", "id": eid, "source": source, "target": target,
+            "waypoints": [{"x": 0, "y": 0}, {"x": 0, "y": 0}]}
+
+
+def reaches_box(point, box, slack=2):
+    return (box["x"] - slack <= point["x"] <= box["x"] + box["width"] + slack
+            and box["y"] - slack <= point["y"] <= box["y"] + box["height"] + slack)
+
+
+def library_story(*extra):
+    return {"domain": {}, "dst": [
+        shape("m", "actorPerson", "Member"), shape("l", "actorPerson", "Librarian"),
+        shape("form", "workObject", "Form"), shape("folder", "workObject", "Folder"),
+        shape("card", "workObject", "Index card"),
+        arrow("a1", "m", "form", "fills in", 1),
+        arrow("a2", "l", "folder", "files", 2),
+        arrow("a3", "folder", "card", "with"),
+        arrow("a4", "card", "m", "for"),
+        arrow("a5", "form", "card", "references"),
+        *extra]}
+
+
 class LaysOutAGeneratedStoryAsItWasDrawn(unittest.TestCase):
     def test_every_ungrouped_example_comes_back_byte_for_byte(self):
         specs = stories_without_groups()
@@ -136,11 +173,42 @@ class ReadsSentencesFromTheArrows(unittest.TestCase):
         self.assertEqual(set(self.nodes["shape_p4"].spoke), {"shape_p3", "shape_p1"})
         self.assertEqual(set(self.nodes["shape_p6"].spoke), {"shape_p1", "shape_p3"})
 
+    def test_a_references_arrow_between_work_objects_is_a_relation_not_a_hop(self):
+        _, edges, _, _ = R.read_story(library_story()["dst"])
+        edge = {e.eid: e for e in edges}
+        self.assertTrue(edge["a5"].structural)
+        for eid in ("a3", "a4"):
+            self.assertFalse(edge[eid].structural, eid)
+            self.assertEqual(edge[eid].step, 2, eid)
+
+    def test_an_index_card_reached_through_a_hop_still_names_its_sentences_actors(self):
+        nodes, _, _, _ = R.read_story(library_story()["dst"])
+        self.assertEqual(set(nodes["card"].spoke), {"l", "m"})
+
     def test_the_two_librarians_are_read_as_two_nodes(self):
         self.assertEqual([n.name for n in self.nodes.values()].count("Librarian"), 2)
 
     def test_only_the_note_with_a_line_becomes_a_note(self):
         self.assertEqual([n.eid for n in self.notes], ["shape_p17"])
+
+
+class PlacesNotesJoinedByConnections(unittest.TestCase):
+    def test_a_line_that_starts_at_the_note_starts_inside_it_and_ends_outside(self):
+        doc = library_story(note("n"), line("c", "n", "folder"))
+        out, _ = R.relayout(doc)
+        box, waypoints = by_id(out, "n"), by_id(out, "c")["waypoints"]
+        self.assertTrue(reaches_box(waypoints[0], box))
+        self.assertFalse(reaches_box(waypoints[-1], box))
+
+    def test_both_lines_of_a_note_joined_to_two_shapes_are_drawn_again_to_it(self):
+        doc = library_story(note("n"), line("c1", "folder", "n"), line("c2", "n", "form"))
+        out, _ = R.relayout(doc)
+        box = by_id(out, "n")
+        for cid in ("c1", "c2"):
+            with self.subTest(connection=cid):
+                waypoints = by_id(out, cid)["waypoints"]
+                self.assertNotEqual(waypoints, by_id(doc, cid)["waypoints"])
+                self.assertTrue(reaches_box(waypoints[0], box) or reaches_box(waypoints[-1], box))
 
 
 class CommandLine(unittest.TestCase):

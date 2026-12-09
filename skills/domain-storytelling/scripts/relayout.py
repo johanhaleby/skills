@@ -53,9 +53,16 @@ def _icon(el):
     return kind
 
 
+def _first_word(label):
+    return (label.lower().split() or [""])[0]
+
+
 def _reads_as_preposition(label):
-    words = label.lower().split()
-    return not words or words[0] in PREPOSITIONS
+    return _first_word(label) in PREPOSITIONS or not label.strip()
+
+
+def _reads_as_relation(el):
+    return _first_word(el.get("name") or "") in RELATION_VERBS
 
 
 def _own_arrow(candidates):
@@ -66,8 +73,7 @@ def _own_arrow(candidates):
     that does not open like a relation such as "is owed by". Among several, story2egn writes
     the sentence's own arrow first.
     """
-    for test in (_reads_as_preposition,
-                 lambda label: (label.lower().split() or [""])[0] not in RELATION_VERBS):
+    for test in (_reads_as_preposition, lambda label: _first_word(label) not in RELATION_VERBS):
         fits = [c for c in candidates if test(c.get("name") or "")]
         if fits:
             return fits[0]
@@ -120,7 +126,7 @@ def read_story(elements):
         while True:
             hops = [c for c in leaving.get(last.key, []) if c["id"] not in role
                     and nodes[c["target"]].kind == "wo" and c["target"] not in numbered_targets
-                    and nodes[c["target"]] not in drawn]
+                    and nodes[c["target"]] not in drawn and not _reads_as_relation(c)]
             if len(hops) != 1:
                 break
             role[hops[0]["id"]] = n
@@ -147,20 +153,21 @@ def read_story(elements):
         edges.append(e)
 
     texts = {el["id"]: el for el in elements if el.get("type") == NOTE}
-    anchors = {}
+    links = {}  # note id -> (shape, connection id, whether the line starts at the note)
     for el in elements:
         if el.get("type") != CONNECTION:
             continue
-        ends = (el.get("source"), el.get("target"))
-        for note_id, shape_id in (ends, ends[::-1]):
-            if note_id in texts and shape_id in nodes and note_id not in anchors:
-                anchors[note_id] = (nodes[shape_id], el["id"])
+        source, target = el.get("source"), el.get("target")
+        if target in texts and source in nodes:
+            links.setdefault(target, []).append((nodes[source], el["id"], False))
+        elif source in texts and target in nodes:
+            links.setdefault(source, []).append((nodes[target], el["id"], True))
     notes = []
     for note_id, el in texts.items():
-        if note_id in anchors:
-            anchor, line_id = anchors[note_id]
-            note = S.Note(note_id, el.get("text") or el.get("name") or "", anchor)
-            note.eid, note.line_id = note_id, line_id
+        if note_id in links:
+            # The first line places the note, and every line is drawn again to where it lands
+            note = S.Note(note_id, el.get("text") or el.get("name") or "", links[note_id][0][0])
+            note.eid, note.links = note_id, links[note_id]
             notes.append(note)
 
     # Egon keeps no member list on a frame, so a shape belongs to the frame it was drawn
@@ -195,7 +202,12 @@ def relayout(doc):
         geometry[e.eid] = {"waypoints": S.activity_waypoints(e)}
     for note in notes:
         geometry[note.eid] = S.note_box(note)
-        geometry[note.line_id] = {"waypoints": S.note_waypoints(note)}
+        for shape, line_id, from_note in note.links:
+            line = copy.copy(note)
+            if shape is not note.anchor:
+                line.anchor, line.leader = shape, None
+            points = S.note_waypoints(line)
+            geometry[line_id] = {"waypoints": points[::-1] if from_note else points}
     for gid, members in groups:
         if members:
             geometry[gid] = S.group_box(members)
