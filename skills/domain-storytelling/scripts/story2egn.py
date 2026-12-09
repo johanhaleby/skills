@@ -1965,6 +1965,40 @@ def _type_of(node):
     return ("domainStory:actor" if node.kind == "actor" else "domainStory:workObject") + node.icon
 
 
+def shape_box(node):
+    return {"x": int(node.cx - HALF), "y": int(node.cy - HALF)}
+
+
+def group_box(members):
+    """A frame drawn round its members, with room above for its name and below for theirs."""
+    xs = [m.cx for m in members]
+    ys = [m.cy for m in members]
+    x, y = min(xs) - HALF - 30, min(ys) - HALF - 40
+    return {"x": int(x), "y": int(y), "width": int(max(xs) + HALF + 30 - x),
+            "height": int(max(ys) + HALF + LABEL_H + 10 - y)}
+
+
+def note_box(note):
+    return {"x": int(note.cx - NOTE_W / 2), "y": int(note.cy - note.height / 2),
+            "width": NOTE_W, "height": note.height}
+
+
+def activity_waypoints(e):
+    (x1, y1), (x2, y2) = endpoints(e)
+    return [{"original": {"x": int(e.src.cx), "y": int(e.src.cy)}, "x": int(x1), "y": int(y1)},
+            {"original": {"x": int(e.dst.cx), "y": int(e.dst.cy)}, "x": int(x2), "y": int(y2)}]
+
+
+def note_waypoints(note):
+    a = note.anchor
+    points = [{"x": int(x), "y": int(y)} for x, y in note_line(note)]
+    # Egon crops a line to the shapes it joins and keeps the centres it was aimed at,
+    # as the activities do
+    points[0] = {"original": {"x": int(a.cx), "y": int(a.cy)}, **points[0]}
+    points[-1] = {"original": {"x": int(note.cx), "y": int(note.cy)}, **points[-1]}
+    return points
+
+
 def build_egn(spec, nodes, edges, notes, groups, icons):
     """Emit the Egon v3 element list plus the icon-set block it needs to stand alone."""
     els = []
@@ -1977,34 +2011,26 @@ def build_egn(spec, nodes, edges, notes, groups, icons):
     for node in nodes.values():
         node.eid = next_id("shape")
         el = {"type": _type_of(node), "name": node.name, "id": node.eid,
-              "x": int(node.cx - HALF), "y": int(node.cy - HALF)}
+              **shape_box(node)}
         if node.changed:
             el["pickedColor"] = ACCENT_EGN
         els.append(el)
     for name, members in groups:
         if not members:
             continue
-        xs = [m.cx for m in members]
-        ys = [m.cy for m in members]
-        x, y = min(xs) - HALF - 30, min(ys) - HALF - 40
         els.append({"type": "domainStory:group", "name": name, "id": next_id("shape"),
-                    "pickedColor": "black", "x": int(x), "y": int(y),
-                    "width": int(max(xs) + HALF + 30 - x),
-                    "height": int(max(ys) + HALF + LABEL_H + 10 - y)})
+                    "pickedColor": "black", **group_box(members)})
     for note in notes:
         note.eid = next_id("shape")
         els.append({"type": "domainStory:textAnnotation", "name": "", "id": note.eid,
-                    "x": int(note.cx - NOTE_W / 2), "y": int(note.cy - note.height / 2),
+                    **{k: v for k, v in note_box(note).items() if k in ("x", "y")},
                     "text": note.text, "number": note.height, "width": NOTE_W,
                     "height": note.height})
 
     for e in edges:
-        (x1, y1), (x2, y2) = endpoints(e)
         el = {"type": "domainStory:activity", "name": e.label, "id": next_id("connection"),
               "pickedColor": ACCENT_EGN if e.changed else "black",
-              "waypoints": [
-                  {"original": {"x": int(e.src.cx), "y": int(e.src.cy)}, "x": int(x1), "y": int(y1)},
-                  {"original": {"x": int(e.dst.cx), "y": int(e.dst.cy)}, "x": int(x2), "y": int(y2)}],
+              "waypoints": activity_waypoints(e),
               "source": e.src.eid, "target": e.dst.eid,
               "multipleNumberAllowed": False}
         if e.number is not None:
@@ -2012,14 +2038,8 @@ def build_egn(spec, nodes, edges, notes, groups, icons):
         els.append(el)
 
     for note in notes:
-        a = note.anchor
-        points = [{"x": int(x), "y": int(y)} for x, y in note_line(note)]
-        # Egon crops a line to the shapes it joins and keeps the centres it was aimed at,
-        # as the activities above do
-        points[0] = {"original": {"x": int(a.cx), "y": int(a.cy)}, **points[0]}
-        points[-1] = {"original": {"x": int(note.cx), "y": int(note.cy)}, **points[-1]}
         els.append({"type": "domainStory:connection", "name": "", "id": next_id("connection"),
-                    "waypoints": points, "source": a.eid, "target": note.eid})
+                    "waypoints": note_waypoints(note), "source": note.anchor.eid, "target": note.eid})
 
     els.append({"info": description_of(spec)})
     els.append({"version": EGN_VERSION})
