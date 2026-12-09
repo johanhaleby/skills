@@ -623,7 +623,7 @@ def _clear_frames(nodes):
         for earlier, later in itertools.combinations(rects, 2):
             if (earlier, later) in stuck or not _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
                 continue
-            gap = lambda: _overlap_area(_grown(rect(later), FRAME_GAP), rect(earlier))
+            gap = lambda: _frame_trouble(nodes)
             # A frame held by pins stays, and the other one moves the opposite way
             moved = any(_try(frames[later], dx, dy, gap) or _try(frames[earlier], -dx, -dy, gap)
                         for dx, dy in _ways_out(rects[later], rects[earlier]))
@@ -639,11 +639,12 @@ def _clear_frames(nodes):
                         or not _overlap(_footprint(n), rects[key], pad=FRAME_GAP):
                     continue
                 ways = _ways_out(_footprint(n), rects[key])
-                gap = lambda: _overlap_area(_grown(_footprint(n), FRAME_GAP), rect(key))
+                gap = lambda: _frame_trouble(nodes)
                 walls = [r for k, r in rects.items() if k not in (key, n.frame)]
                 # A stranger only steps out onto free ground, by the nearest side that has some
-                landings = lambda: (_landing(n, dx, dy, nodes, walls) for dx, dy in ways)
-                step = lambda: any(_try([n], *move, gap) for move in landings() if move)
+                landings = lambda: sorted((m for m in (_landing(n, dx, dy, nodes, walls) for dx, dy in ways) if m),
+                                          key=lambda m: abs(m[0]) + abs(m[1]))
+                step = lambda: any(_try([n], *move, gap) for move in landings())
                 shove = lambda: any(_try(members, -dx, -dy, gap) for dx, dy in ways)
                 moved = step() or shove() if n.kind == "wo" and n.frame is None else shove() or step()
                 if moved:
@@ -655,6 +656,20 @@ def _clear_frames(nodes):
             return
         # A move elsewhere can open a way the pins blocked before
         stuck.clear()
+
+
+def _frame_trouble(nodes):
+    """How much the frames overlap each other and the shapes that are not in them, in square pixels.
+
+    A move is kept only when this falls, so clearing one stranger can never push a frame
+    onto another and back again.
+    """
+    frames = _frames(nodes)
+    rects = {key: frame_rect(members, name=members[0].frame_name) for key, members in frames.items()}
+    trouble = sum(_overlap_area(_grown(a, FRAME_GAP), b) for a, b in itertools.combinations(rects.values(), 2))
+    for key, r in rects.items():
+        trouble += sum(_overlap_area(_grown(_footprint(n), FRAME_GAP), r) for n in nodes.values() if n.frame != key)
+    return trouble
 
 
 def _try(shapes, dx, dy, gap):
@@ -689,10 +704,12 @@ def _landing(node, dx, dy, nodes, walls):
         if hit is None:
             return (dx, dy) if _free_at(node, dx, dy, nodes, walls) else None
         wx, wy, ww, wh = hit
+        # Half a pixel more, so rounding cannot leave the box touching the wall it just cleared
+        clear = FRAME_GAP + 0.5
         if dx:
-            dx = wx + ww + FRAME_GAP - x if dx > 0 else wx - FRAME_GAP - (x + w)
+            dx = wx + ww + clear - x if dx > 0 else wx - clear - (x + w)
         else:
-            dy = wy + wh + FRAME_GAP - y if dy > 0 else wy - FRAME_GAP - (y + h)
+            dy = wy + wh + clear - y if dy > 0 else wy - clear - (y + h)
     return None
 
 

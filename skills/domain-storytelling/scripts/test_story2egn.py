@@ -331,6 +331,43 @@ class WritesWhatEgonReads(unittest.TestCase):
         blocker.cx, blocker.cy = n.cx + dx, n.cy
         self.assertIsNone(S._landing(n, 150, 0, nodes, [wall]))
 
+    def test_frame_moves_are_kept_only_while_total_frame_trouble_falls(self):
+        spec = framed_story(["A", "B", "C", "D", "E", "F"], [{"name": "FR", "members": ["A", "D", "F"]}])
+        for actor, cell in zip(spec["actors"], (None, None, [-1, 2], None, [3, 0], [0, 1])):
+            if cell:
+                actor["at"] = cell
+        nodes, edges, notes, groups = model(spec)
+        (name, members), = groups
+        x, y, w, h = S.frame_rect(members, [n for n in notes if n.anchor in members], name)
+        for n in nodes.values():
+            if n not in members:
+                self.assertFalse(S._overlap(S._footprint(n), (x, y, w, h), pad=0),
+                                 f"{n.name} overlaps the frame {name}")
+
+    def test_a_stranger_takes_the_exit_that_ends_nearest_not_the_side_that_starts_nearest(self):
+        mia = S.Node("mia", "actor", "Mia", "Person", pinned=True)
+        gus = S.Node("gus", "actor", "Gus", "Person", pinned=True)
+        mia.frame, mia.frame_name = "near", "Near"
+        gus.frame, gus.frame_name = "wall", "w" * 400
+        form = S.Node("form", "wo", "Form", "Document")
+        nodes = {"mia": mia, "gus": gus, "form": form}
+        near = S.frame_rect([mia], name=mia.frame_name)
+        wall = S.frame_rect([gus], name=gus.frame_name)
+        gus.cx += near[0] - 30 - (wall[0] + wall[2])
+        form.cx, form.cy = near[0] + 10 + S._footprint(form)[2] / 2, mia.cy
+        S._clear_frames(nodes)
+        self.assertLess(abs(form.cx - mia.cx) + abs(form.cy - mia.cy), 400)
+
+    def test_a_landing_beside_a_wall_clears_it_when_the_exact_gap_would_round_onto_it(self):
+        n = S.Node("n", "wo", "n", "Document")
+        n.cx = -39.8
+        wall = (10.936, -438.0, 110.166, 1000)
+        x, y, w, h = S._footprint(n)
+        self.assertTrue(S._overlap((x + (wall[0] + wall[2] + S.FRAME_GAP - x), y, w, h), wall, pad=S.FRAME_GAP))
+        move = S._landing(n, 1, 0, {"n": n}, [wall])
+        self.assertIsNotNone(move)
+        self.assertFalse(S._overlap((x + move[0], y + move[1], w, h), wall, pad=S.FRAME_GAP))
+
     def test_the_canvas_holds_a_frame_whose_name_is_wider_than_everything_in_it(self):
         spec = framed_story(["Ann"], [{"name": "Subdomain " + "x" * 90, "members": ["Ann"]}],
                             steps=[("Ann", "Form", "Document", None)])
