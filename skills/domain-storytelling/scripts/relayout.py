@@ -162,27 +162,52 @@ def read_story(elements):
             links.setdefault(target, []).append((nodes[source], el["id"], False))
         elif source in texts and target in nodes:
             links.setdefault(source, []).append((nodes[target], el["id"], True))
+    shapes = [el for el in elements if el.get("id") in nodes]
     notes = []
     for note_id, el in texts.items():
-        if note_id in links:
-            # The first line places the note, and every line is drawn again to where it lands
-            note = S.Note(note_id, el.get("text") or el.get("name") or "", links[note_id][0][0])
-            note.eid, note.links = note_id, links[note_id]
-            notes.append(note)
-
-    # Egon keeps no member list on a frame, so a shape belongs to the frame it was drawn
-    # inside, unless the file names the members outright
-    shapes = [el for el in elements if el.get("id") in nodes]
-    groups = []
-    for el in elements:
-        if el.get("type") != GROUP:
+        # The first line places the note, and every line is drawn again to where it lands. A
+        # note with no line reads as the note of the shape drawn nearest it, so it is placed
+        # beside that shape and still gets no line.
+        anchor = links[note_id][0][0] if note_id in links else _nearest(el, shapes, nodes)
+        if anchor is None:
             continue
-        children = set(el.get("children") or el.get("members") or [])
-        members = [nodes[shape["id"]] for shape in shapes
-                   if shape["id"] in children or el["id"] in (shape.get("parent"), shape.get("parentId"))
-                   or (not children and _inside(shape, el))]
-        groups.append((el["id"], members))
+        note = S.Note(note_id, el.get("text") or el.get("name") or "", anchor)
+        note.eid, note.links = note_id, links.get(note_id, [])
+        notes.append(note)
+
+    frames = [el for el in elements if el.get("type") == GROUP]
+    names = {el["id"]: el.get("name") or "" for el in frames}
+    for shape in shapes:
+        home = _frame_of(shape, frames)
+        if home is not None:
+            nodes[shape["id"]].frame, nodes[shape["id"]].frame_name = home, names[home]
+    groups = [(el["id"], [n for n in nodes.values() if n.frame == el["id"]]) for el in frames]
     return nodes, edges, notes, groups
+
+
+def _frame_of(shape, frames):
+    """The frame a shape is drawn inside.
+
+    Egon keeps no member list on a frame, so unless the file names the members outright,
+    a shape belongs to the frame round its centre, and to the smallest of several.
+    """
+    for el in frames:
+        if shape["id"] in (el.get("children") or el.get("members") or []) \
+                or el["id"] in (shape.get("parent"), shape.get("parentId")):
+            return el["id"]
+    # A frame that lists its members takes no one else
+    around = [el for el in frames if _inside(shape, el) and not (el.get("children") or el.get("members"))]
+    if not around:
+        return None
+    return min(around, key=lambda el: el.get("width", 0) * el.get("height", 0))["id"]
+
+
+def _nearest(el, shapes, nodes):
+    if not shapes:
+        return None
+    cx, cy = el.get("x", 0) + el.get("width", 0) / 2, el.get("y", 0) + el.get("height", 0) / 2
+    return nodes[min(shapes, key=lambda s: (s.get("x", 0) + S.HALF - cx) ** 2
+                     + (s.get("y", 0) + S.HALF - cy) ** 2)["id"]]
 
 
 def relayout(doc):
@@ -210,9 +235,12 @@ def relayout(doc):
                 line.leader = S._clear_leader(shape, note.cx, note.cy, nodes.values(), others, edges, rich=True)
             points = S.note_waypoints(line)
             geometry[line_id] = {"waypoints": points[::-1] if from_note else points}
+    names = {el.get("id"): el.get("name") or "" for el in elements}
     for gid, members in groups:
         if members:
-            geometry[gid] = S.group_box(members)
+            geometry[gid] = S.group_box(members, notes, names[gid])
+    _below_the_story([el for el in elements if el.get("id") in dict(groups)
+                      and not dict(groups)[el["id"]]], nodes, notes, geometry)
 
     untouched = []
     for el in elements:
@@ -221,6 +249,20 @@ def relayout(doc):
         elif "type" in el:
             untouched.append(el.get("id"))
     return out, untouched
+
+
+def _below_the_story(empty, nodes, notes, geometry):
+    """Empty frames keep their size and go in a row under the story, clear of everything in it."""
+    if not empty:
+        return
+    _, _, _, bottom = S.canvas_box(nodes, notes)
+    for g in geometry.values():
+        if "height" in g:
+            bottom = max(bottom, g["y"] + g["height"] + S.CANVAS_PAD)
+    x = min(S.canvas_box(nodes, notes)[0] + S.CANVAS_PAD, 0)
+    for el in empty:
+        geometry[el["id"]] = {"x": int(x), "y": int(bottom)}
+        x += el.get("width", 0) + S.FRAME_GAP * 2
 
 
 def dump(doc):
