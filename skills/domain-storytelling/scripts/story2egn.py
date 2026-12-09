@@ -949,16 +949,17 @@ def _paths_cross(one, two):
     shared = [n for n in (one.src, one.dst) if n in (two.src, two.dst)]
     if not shared:
         return _routes_cross(one.path, two.path)
-    # Two arrows out of one hub meet at its shape, which is no crossing, but a bowed one can
-    # still swing over its neighbour further out, so only the part next to the shape is ignored.
-    def away(p):
-        return all(math.hypot(p[0] - n.cx, p[1] - n.cy) > SHAPE for n in shared)
+    # Two arrows out of one hub meet at its icon and name, which is no crossing, but a bowed one
+    # can still swing over its neighbour further out, so only the part on the shape is ignored.
+    shapes = [(x - NAME_GAP, y - NAME_GAP, w + 2 * NAME_GAP, h + 2 * NAME_GAP)
+              for n in shared for x, y, w, h in (n.box, n.text_box)]
 
     def clear_of_shared(path):
         pts = sample(path)
-        return [(p, q) for p, q in zip(pts, pts[1:]) if away(p) and away(q)]
-    return any(_segments_cross(p, q, r, t)
-               for p, q in clear_of_shared(one.path) for r, t in clear_of_shared(two.path))
+        return [(p, q) for p, q in zip(pts, pts[1:])
+                if not any(_inside(b, *p) or _inside(b, *q) for b in shapes)]
+    mine, theirs = clear_of_shared(one.path), clear_of_shared(two.path)
+    return any(_segments_cross(p, q, r, t) for p, q in mine for r, t in theirs)
 
 
 def _routes_cross(one, two, n=48):

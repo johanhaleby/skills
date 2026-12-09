@@ -723,6 +723,15 @@ class CountsArrowsThatCrossAwayFromTheirSharedShape(unittest.TestCase):
 
         self.assertTrue(S._paths_cross(*self.arrows(bowed)))
 
+    def test_two_arrows_crossing_in_open_space_beside_the_hub_cross(self):
+        # Right of the icon and clear of the name, so it is a crossing however close to the hub.
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        first, other = S.Edge(hub, one), S.Edge(hub, two)
+        first.path = ("line", (45, 0), (300, 0))
+        other.path = ("cubic", (45, -20), (60, -10), (60, 10), (45, 20))
+
+        self.assertTrue(S._paths_cross(first, other))
+
     def test_two_straight_arrows_fanning_out_of_one_hub_do_not_cross(self):
         self.assertFalse(S._paths_cross(*self.arrows(("line", (0, 0), (100, 500)))))
 
