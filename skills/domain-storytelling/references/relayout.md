@@ -32,7 +32,9 @@ An element whose geometry did not move is left out of the patch, so a story that
 
 Ids, names, types, icons, activity numbers and the order of the elements stay as they were. A link to a step by its element id still points at the same step afterwards. Two actors with the same name stay two actors.
 
-A story that `story2egn.py` generated comes back byte for byte unchanged, so `--patch` on it prints `{}`.
+A story that `story2egn.py` generated comes back byte for byte unchanged, so `--patch` on it prints `{}`. The exception is a shape the spec pins with `at`: the `.egn` does not record the pin, so re-layout places that shape like any other. Check the patch before writing it over such a story.
+
+`--patch` with `--out` naming the story itself exits with status 1 and does not write the file.
 
 ## How the story is read
 

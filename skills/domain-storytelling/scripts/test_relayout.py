@@ -431,6 +431,18 @@ class PrintsOnlyTheGeometryThatMoved(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(text), self.patch)
 
+    def test_a_patch_written_over_the_story_is_refused_and_the_story_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / PAGE.name
+            copy.write_bytes(PAGE.read_bytes())
+            before = copy.read_bytes()
+            err = StringIO()
+            with redirect_stdout(StringIO()), redirect_stderr(err):
+                code = R.main([str(copy), "--patch", "--out", str(copy)])
+            self.assertEqual(code, 1)
+            self.assertIn("error:", err.getvalue())
+            self.assertEqual(copy.read_bytes(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -294,6 +294,10 @@ def main(argv=None):
     ap.add_argument("--patch", action="store_true",
                     help="print only the changed geometry, as JSON keyed by element id")
     args = ap.parse_args(argv)
+    if args.patch and args.out and args.out.resolve() == args.story.resolve():
+        print(f"error: {args.story.name}: --patch would replace the story with its patch, "
+              "so write the patch somewhere else", file=sys.stderr)
+        return 1
     try:
         doc = json.loads(args.story.read_text(encoding="utf-8"))
         out, untouched = relayout(doc)
