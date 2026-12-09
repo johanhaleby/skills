@@ -670,6 +670,12 @@ def _frame_trouble(nodes):
     return trouble
 
 
+def _actors_on_actors(nodes):
+    """Pairs of actors whose icons overlap, which separating the work objects afterwards cannot undo."""
+    actors = [n for n in nodes.values() if n.kind == "actor"]
+    return sum(1 for a, b in itertools.combinations(actors, 2) if _overlap(a.box, b.box, pad=0))
+
+
 def _layout(nodes):
     return tuple((round(n.cx), round(n.cy)) for n in nodes.values())
 
@@ -677,19 +683,22 @@ def _layout(nodes):
 def _try(shapes, dx, dy, gap, nodes, seen):
     """Move the unpinned shapes by dx, dy, keep the move if it helps, and say whether it was kept.
 
-    A move helps when it shrinks gap(), the overlap it was made for, by more than rounding,
-    without adding to the frames' trouble elsewhere and without going back to a layout
-    already seen. A pinned member can hold a frame across the same edge however far the
+    A move helps when it shrinks gap(), the overlap it was made for, by more than rounding
+    without adding to the frames' trouble elsewhere. A move that leaves gap() alone still helps
+    when it shrinks that trouble overall and lifts one actor off another, which nothing after
+    this step would do. Either way it must not go back to a layout already seen. A pinned member can hold a frame across the same edge however far the
     others go, and two strangers can trade one frame between them, so both checks matter.
     """
     free = [s for s in shapes if not s.pinned]
     if not free:
         return False
-    before, trouble = gap(), _frame_trouble(nodes)
+    before, trouble, crowding = gap(), _frame_trouble(nodes), _actors_on_actors(nodes)
     for s in free:
         s.cx, s.cy = s.cx + dx, s.cy + dy
-    layout = _layout(nodes)
-    if gap() < before - FRAME_PROGRESS and _frame_trouble(nodes) <= trouble and layout not in seen:
+    layout, after = _layout(nodes), _frame_trouble(nodes)
+    helps = (gap() < before - FRAME_PROGRESS and after <= trouble) or (
+        after < trouble - FRAME_PROGRESS and _actors_on_actors(nodes) < crowding)
+    if helps and layout not in seen:
         seen.add(layout)
         return True
     for s in free:
