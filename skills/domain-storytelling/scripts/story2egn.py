@@ -598,11 +598,6 @@ def _gather_frames(nodes):
             m.cx, m.cy = mx + (m.cx - mx) * f, my + (m.cy - my) * f
 
 
-def _way_out(inner, outer):
-    """The shortest move that takes box inner clear of box outer, as (dx, dy)."""
-    return _ways_out(inner, outer)[0]
-
-
 def _ways_out(inner, outer):
     """The four moves that take box inner clear of box outer, shortest first."""
     ix, iy, iw, ih = inner
@@ -628,10 +623,10 @@ def _clear_frames(nodes):
         for earlier, later in itertools.combinations(rects, 2):
             if (earlier, later) in stuck or not _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
                 continue
-            dx, dy = _way_out(rects[later], rects[earlier])
             gap = lambda: _overlap_area(_grown(rect(later), FRAME_GAP), rect(earlier))
             # A frame held by pins stays, and the other one moves the opposite way
-            moved = _try(frames[later], dx, dy, gap) or _try(frames[earlier], -dx, -dy, gap)
+            moved = any(_try(frames[later], dx, dy, gap) or _try(frames[earlier], -dx, -dy, gap)
+                        for dx, dy in _ways_out(rects[later], rects[earlier]))
             if moved:
                 break
             stuck.add((earlier, later))
@@ -643,16 +638,14 @@ def _clear_frames(nodes):
                 if (key, n.key) in stuck or n.frame == key \
                         or not _overlap(_footprint(n), rects[key], pad=FRAME_GAP):
                     continue
-                dx, dy = _way_out(_footprint(n), rects[key])
+                ways = _ways_out(_footprint(n), rects[key])
                 gap = lambda: _overlap_area(_grown(_footprint(n), FRAME_GAP), rect(key))
-                # A stranger only steps out onto free ground, by the nearest side that has some
                 walls = [r for k, r in rects.items() if k not in (key, n.frame)]
-                step = lambda: any(_try([n], mx, my, gap) for mx, my in _ways_out(_footprint(n), rects[key])
-                                   if _free_at(n, mx, my, nodes, walls))
-                if n.kind == "wo" and n.frame is None:
-                    moved = step() or _try(members, -dx, -dy, gap)
-                else:
-                    moved = _try(members, -dx, -dy, gap) or step()
+                # A stranger only steps out onto free ground, by the nearest side that has some
+                landings = lambda: (_landing(n, dx, dy, nodes, walls) for dx, dy in ways)
+                step = lambda: any(_try([n], *move, gap) for move in landings() if move)
+                shove = lambda: any(_try(members, -dx, -dy, gap) for dx, dy in ways)
+                moved = step() or shove() if n.kind == "wo" and n.frame is None else shove() or step()
                 if moved:
                     break
                 stuck.add((key, n.key))
@@ -686,6 +679,21 @@ def _try(shapes, dx, dy, gap):
 def _grown(box, pad):
     x, y, w, h = box
     return (x - pad, y - pad, w + 2 * pad, h + 2 * pad)
+
+
+def _landing(node, dx, dy, nodes, walls):
+    """The move along dx, dy that takes node past any frame in its way onto free ground, or None."""
+    x, y, w, h = _footprint(node)
+    for _ in range(len(walls) + 1):
+        hit = next((wall for wall in walls if _overlap((x + dx, y + dy, w, h), wall, pad=FRAME_GAP)), None)
+        if hit is None:
+            return (dx, dy) if _free_at(node, dx, dy, nodes, walls) else None
+        wx, wy, ww, wh = hit
+        if dx:
+            dx = wx + ww + FRAME_GAP - x if dx > 0 else wx - FRAME_GAP - (x + w)
+        else:
+            dy = wy + wh + FRAME_GAP - y if dy > 0 else wy - FRAME_GAP - (y + h)
+    return None
 
 
 def _free_at(node, dx, dy, nodes, walls=()):

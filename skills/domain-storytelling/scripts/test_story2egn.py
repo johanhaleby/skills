@@ -307,6 +307,30 @@ class WritesWhatEgonReads(unittest.TestCase):
                 actor["at"] = cell
         self.assert_no_stranger_inside_a_frame(spec)
 
+    def test_two_frames_that_overlap_part_by_whichever_side_a_frame_can_move(self):
+        spec = framed_story(["A", "B", "C", "D", "E"],
+                            [{"name": "FR0", "members": ["A", "C"]}, {"name": "FR1", "members": ["B", "D", "E"]}])
+        for actor, cell in zip(spec["actors"], ([-2, -3], [-3, 0], None, None, None)):
+            if cell:
+                actor["at"] = cell
+        nodes, edges, notes, groups = model(spec)
+        rects = [S.frame_rect(members, [n for n in notes if n.anchor in members], name) for name, members in groups]
+        self.assertFalse(S._overlap(rects[0], rects[1], pad=0), f"frames {rects[0]} and {rects[1]} overlap")
+
+    def test_a_stranger_exit_that_ends_inside_a_neighbouring_frame_continues_past_it(self):
+        n, blocker = (S.Node(k, "wo", k, "Document") for k in ("n", "blocker"))
+        wall = (100, -500, 200, 1000)
+        nodes = {"n": n, "blocker": blocker}
+        blocker.cx, blocker.cy = 5000, 5000
+        x, y, w, h = S._footprint(n)
+        self.assertFalse(S._free_at(n, 150, 0, nodes, [wall]))
+        dx, dy = S._landing(n, 150, 0, nodes, [wall])
+        self.assertTrue(dx > 150 and dy == 0)
+        self.assertFalse(S._overlap((x + dx, y, w, h), wall, pad=S.FRAME_GAP))
+        self.assertTrue(S._free_at(n, dx, dy, nodes, [wall]))
+        blocker.cx, blocker.cy = n.cx + dx, n.cy
+        self.assertIsNone(S._landing(n, 150, 0, nodes, [wall]))
+
     def test_the_canvas_holds_a_frame_whose_name_is_wider_than_everything_in_it(self):
         spec = framed_story(["Ann"], [{"name": "Subdomain " + "x" * 90, "members": ["Ann"]}],
                             steps=[("Ann", "Form", "Document", None)])
