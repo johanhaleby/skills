@@ -212,6 +212,7 @@ class Node:
         self.pinned = pinned
         self.changed = changed
         self.spoke = ()
+        self.frame = None       # the frame it is drawn inside, if any
         self.steps = set()      # numbers of the sentences that mention it, for the board's tags
         self.cx = self.cy = 0.0
         self.eid = None
@@ -345,6 +346,12 @@ def build(spec):
 
     groups = [(g["name"], [nodes[m] for m in g.get("members") or []])
               for g in spec.get("groups") or []]
+    # A shape is drawn inside one frame, so a member two groups name stays in the first
+    for i, (_, members) in enumerate(groups):
+        for m in members:
+            if m.frame is None:
+                m.frame = i
+    groups = [(name, [m for m in members if m.frame == i]) for i, (name, members) in enumerate(groups)]
     return nodes, edges, notes, groups
 
 
@@ -530,9 +537,106 @@ def layout(nodes, edges, seating=None):
             col, row = n.pinned
             n.cx, n.cy = col * PIN_X, row * PIN_Y
 
+    _gather_frames(nodes)
     _separate(nodes)
+    _clear_frames(nodes)
     for n in nodes.values():
         n.cx, n.cy = _snap(n.cx), _snap(n.cy)
+
+
+FRAME_PITCH = 200   # centre to centre, the nearest two members of a frame are drawn
+FRAME_SIDE = 30     # a frame's margin left and right of its members
+FRAME_TOP = 40      # room above the members for the frame's name
+FRAME_BOTTOM = 10   # margin under the lowest name
+FRAME_GAP = 20      # clearance between a frame and anything outside it
+FRAME_ROUNDS = 200
+
+
+def _frames(nodes):
+    frames = {}
+    for n in nodes.values():
+        if n.frame is not None:
+            frames.setdefault(n.frame, []).append(n)
+    return frames
+
+
+def frame_rect(members, notes=(), name=""):
+    """The box a frame is drawn as: its members' icons and names, their notes, and its own name."""
+    boxes = [b for m in members for b in (m.box, m.text_box)] + [n.box for n in notes]
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
+    w = max(x1 - x0 + 2 * FRAME_SIDE, len(name) * CHAR_W + 2 * FRAME_SIDE)
+    return (x0 - FRAME_SIDE, y0 - FRAME_TOP, w, y1 - y0 + FRAME_TOP + FRAME_BOTTOM)
+
+
+def _gather_frames(nodes):
+    """Pull each frame's members together round their middle, keeping where each sits from the others.
+
+    The ring seats actors by who they talk to, not by frame, so two members can start a
+    whole ring apart with strangers between them.
+    """
+    for members in _frames(nodes).values():
+        free = [m for m in members if not m.pinned]
+        if len(free) < 2:
+            continue
+        mx = sum(m.cx for m in free) / len(free)
+        my = sum(m.cy for m in free) / len(free)
+        closest = min(math.hypot(a.cx - b.cx, a.cy - b.cy) for a, b in itertools.combinations(free, 2))
+        if closest <= FRAME_PITCH:
+            continue
+        f = FRAME_PITCH / closest
+        for m in free:
+            m.cx, m.cy = mx + (m.cx - mx) * f, my + (m.cy - my) * f
+
+
+def _way_out(inner, outer):
+    """The shortest move that takes box inner clear of box outer, as (dx, dy)."""
+    ix, iy, iw, ih = inner
+    ox, oy, ow, oh = outer
+    moves = ((ox - FRAME_GAP - (ix + iw), 0.0), (ox + ow + FRAME_GAP - ix, 0.0),
+             (0.0, oy - FRAME_GAP - (iy + ih)), (0.0, oy + oh + FRAME_GAP - iy))
+    return min(moves, key=lambda m: abs(m[0]) + abs(m[1]))
+
+
+def _clear_frames(nodes):
+    """Move what does not belong in a frame out of it, and frames off each other.
+
+    A work object that strays into a frame steps out. An actor holds its seat on the ring
+    and the frame moves off it instead, and of two frames on top of each other the later
+    one moves.
+    """
+    for _ in range(FRAME_ROUNDS):
+        moved = False
+        frames = _frames(nodes)
+        rects = {key: frame_rect(members) for key, members in frames.items()}
+        for earlier, later in itertools.combinations(rects, 2):
+            if _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
+                dx, dy = _way_out(rects[later], rects[earlier])
+                for m in frames[later]:
+                    if not m.pinned:
+                        m.cx, m.cy = m.cx + dx, m.cy + dy
+                moved = True
+                break
+        if moved:
+            continue
+        for key, members in frames.items():
+            rect = rects[key]
+            for n in nodes.values():
+                if n.frame == key or not _overlap(_footprint(n), rect, pad=FRAME_GAP):
+                    continue
+                dx, dy = _way_out(_footprint(n), rect)
+                if n.kind == "wo" and not n.pinned and n.frame is None:
+                    n.cx, n.cy = n.cx + dx, n.cy + dy
+                else:
+                    for m in members:
+                        if not m.pinned:
+                            m.cx, m.cy = m.cx - dx, m.cy - dy
+                moved = True
+                break
+            if moved:
+                break
+        if not moved:
+            return
 
 
 def _footprint(node):
@@ -719,7 +823,7 @@ def _note_on_edge(box, edges):
 _RICH_CANDIDATES = 250
 
 
-def _search(note, nodes, shapes, others, edges):
+def _search(note, nodes, shapes, others, edges, walls=()):
     """Scan outward for a position, allowing only a straight or single-elbow leader.
 
     Returns the first position that needs nothing further, the fallbacks for when
@@ -736,6 +840,9 @@ def _search(note, nodes, shapes, others, edges):
             note.cx = a.cx + math.cos(ang) * (SOLO_REACH + step)
             note.cy = a.cy + math.sin(ang) * (SOLO_REACH + step)
             if any(_overlap(note.box, o.box) for o in shapes + others):
+                continue
+            # A note inside another frame reads as part of it
+            if any(_overlap(note.box, w, pad=FRAME_GAP) for w in walls):
                 continue
             # A name hangs under its shape, the anchor's included, and a note must stay off it too.
             if any(_overlap(note.box, s.text_box) for s in shapes):
@@ -768,7 +875,7 @@ def _search(note, nodes, shapes, others, edges):
     return clear, off_arrows or astray or loose, boxes_only or adrift, candidates
 
 
-def _place_one(note, nodes, shapes, others, edges):
+def _place_one(note, nodes, shapes, others, edges, walls=()):
     """Put one note where nothing is in the way, and record the leader it gets.
 
     Tiers, best first. Nothing in the way beats a crossed leader line, and a crossed
@@ -784,7 +891,7 @@ def _place_one(note, nodes, shapes, others, edges):
     beside its anchor.
     """
     a = note.anchor
-    clear, off_arrows, boxes_only, candidates = _search(note, nodes, shapes, others, edges)
+    clear, off_arrows, boxes_only, candidates = _search(note, nodes, shapes, others, edges, walls)
     if clear is None:
         for cx, cy in candidates:
             if _clear_leader(a, cx, cy, nodes.values(), others, edges, rich=True):
@@ -806,15 +913,20 @@ def _place_notes(nodes, notes, edges=()):
     second pass re-places every note knowing where all the others ended up.
     """
     shapes = list(nodes.values())
+    frames = {key: frame_rect(members) for key, members in _frames(nodes).items()}
+
+    def walls(note):
+        return [r for key, r in frames.items() if key != note.anchor.frame]
+
     placed = []
     for note in notes:
-        _place_one(note, nodes, shapes, placed, edges)
+        _place_one(note, nodes, shapes, placed, edges, walls(note))
         placed.append(note)
 
     for note in notes:
         others = [n for n in notes if n is not note]
         if _leader_blocked(note.leader, note.anchor, nodes.values(), others, edges):
-            _place_one(note, nodes, shapes, others, edges)
+            _place_one(note, nodes, shapes, others, edges, walls(note))
 
 
 def _overlap(a, b, pad=8):
@@ -1969,13 +2081,10 @@ def shape_box(node):
     return {"x": int(node.cx - HALF), "y": int(node.cy - HALF)}
 
 
-def group_box(members):
-    """A frame drawn round its members, with room above for its name and below for theirs."""
-    xs = [m.cx for m in members]
-    ys = [m.cy for m in members]
-    x, y = min(xs) - HALF - 30, min(ys) - HALF - 40
-    return {"x": int(x), "y": int(y), "width": int(max(xs) + HALF + 30 - x),
-            "height": int(max(ys) + HALF + LABEL_H + 10 - y)}
+def group_box(members, notes=(), name=""):
+    """A frame drawn round its members and their notes, with room above for its name."""
+    x, y, w, h = frame_rect(members, [n for n in notes if n.anchor in members], name)
+    return {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
 
 
 def note_box(note):
@@ -2019,7 +2128,7 @@ def build_egn(spec, nodes, edges, notes, groups, icons):
         if not members:
             continue
         els.append({"type": "domainStory:group", "name": name, "id": next_id("shape"),
-                    "pickedColor": "black", **group_box(members)})
+                    "pickedColor": "black", **group_box(members, notes, name)})
     for note in notes:
         note.eid = next_id("shape")
         els.append({"type": "domainStory:textAnnotation", "name": "", "id": note.eid,
@@ -2296,11 +2405,7 @@ def render_svg(spec, nodes, edges, notes, groups, icons, board=False):
     for name, members in groups:
         if not members:
             continue
-        gxs = [m.cx for m in members]
-        gys = [m.cy for m in members]
-        gx, gy = min(gxs) - HALF - 30, min(gys) - HALF - 40
-        gw = max(gxs) + HALF + 30 - gx
-        gh = max(gys) + HALF + LABEL_H + 10 - gy
+        gx, gy, gw, gh = frame_rect(members, [n for n in notes if n.anchor in members], name)
         p.append(f'<rect x="{gx:.0f}" y="{gy:.0f}" width="{gw:.0f}" height="{gh:.0f}" rx="14" '
                  f'{P.paint(fill="none", stroke=MUTED)} stroke-width="1.5" stroke-dasharray="7 5"/>')
         p.append(f'<text x="{gx + 12:.0f}" y="{gy + 20:.0f}" font-size="{NAME_PT}" font-weight="600" '

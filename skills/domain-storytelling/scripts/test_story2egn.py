@@ -174,6 +174,26 @@ class WritesWhatEgonReads(unittest.TestCase):
         g = next(e for e in payload["dst"] if e.get("type") == "domainStory:group")
         self.assertEqual(set(g), {"type", "name", "id", "pickedColor", "x", "y", "width", "height"})
 
+    def test_no_shape_outside_a_frame_has_its_centre_inside_it_and_its_notes_stay_in(self):
+        specs = [EXAMPLES / "grouped-refund.story.json",
+                 Path(__file__).resolve().parent / "fixtures" / "review-a-claim.story.json"]
+        for path in specs:
+            with self.subTest(story=path.name):
+                nodes, edges, notes, groups = model(json.loads(path.read_text(encoding="utf-8")))
+                self.assertTrue(groups)
+                for name, members in groups:
+                    mine = [n for n in notes if n.anchor in members]
+                    x, y, w, h = S.frame_rect(members, mine, name)
+                    for n in nodes.values():
+                        if n not in members:
+                            self.assertFalse(x <= n.cx <= x + w and y <= n.cy <= y + h,
+                                             f"{n.name} sits inside the frame {name}")
+                    for n in mine:
+                        nx, ny, nw, nh = n.box
+                        self.assertTrue(x <= nx and y <= ny and nx + nw <= x + w
+                                        and ny + nh <= y + h, f"note on {n.anchor.name} is outside {name}")
+                    self.assertGreaterEqual(w, len(name) * S.CHAR_W)
+
     def test_the_icon_set_travels_with_the_file(self):
         nodes, edges, notes, groups = model(STORY)
         domain = S.build_egn(STORY, nodes, edges, notes, groups, ICONS)["domain"]

@@ -14,7 +14,8 @@ HERE = Path(__file__).resolve().parent
 EXAMPLES = HERE.parent / "examples"
 PAGE = HERE / "fixtures" / "lend-a-book.page.egn"
 GEOMETRY = {"x", "y", "width", "height", "waypoints"}
-UNANCHORED_NOTE = "shape_p18"
+FREE_NOTE = "shape_p18"
+FRAMED = HERE / "fixtures" / "framed-library.page.egn"
 
 
 def page():
@@ -37,11 +38,6 @@ def by_id(doc, eid):
     return next(el for el in doc["dst"] if el.get("id") == eid)
 
 
-def stories_without_groups():
-    return [p for p in sorted(EXAMPLES.glob("*.story.json"))
-            if "groups" not in json.loads(p.read_text(encoding="utf-8"))]
-
-
 def shape(eid, kind, name):
     return {"type": f"domainStory:{kind}", "name": name, "id": eid, "x": 0, "y": 0}
 
@@ -59,6 +55,22 @@ def note(eid, text="Due back after three weeks"):
 def line(eid, source, target):
     return {"type": R.CONNECTION, "name": "", "id": eid, "source": source, "target": target,
             "waypoints": [{"x": 0, "y": 0}, {"x": 0, "y": 0}]}
+
+
+def centre(el):
+    return (el["x"] + el.get("width", S.SHAPE) / 2, el["y"] + el.get("height", S.SHAPE) / 2)
+
+
+def distance(a, b):
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+
+def nearest_shape_ids(doc, note_id):
+    """The ids of the shapes whose drawn centre is nearest the note's, as it stands in doc."""
+    here = centre(by_id(doc, note_id))
+    shapes = [el for el in doc["dst"] if el.get("type", "").startswith((R.ACTOR, R.WORK_OBJECT))]
+    best = min(distance(here, centre(el)) for el in shapes)
+    return [el["id"] for el in shapes if distance(here, centre(el)) == best]
 
 
 def reaches_box(point, box, slack=2):
@@ -80,9 +92,9 @@ def library_story(*extra):
 
 
 class LaysOutAGeneratedStoryAsItWasDrawn(unittest.TestCase):
-    def test_every_ungrouped_example_comes_back_byte_for_byte(self):
-        specs = stories_without_groups()
-        self.assertTrue(specs)
+    def test_every_example_comes_back_byte_for_byte(self):
+        specs = sorted(EXAMPLES.glob("*.story.json"))
+        self.assertIn("grouped-refund.story.json", [p.name for p in specs])
         for path in specs:
             with self.subTest(story=path.name), tempfile.TemporaryDirectory() as tmp:
                 with redirect_stderr(StringIO()):
@@ -143,9 +155,17 @@ class ChangesGeometryOnly(unittest.TestCase):
         self.assertGreaterEqual(len(line["waypoints"]), 2)
         self.assertNotIn("shape_p17", self.untouched)
 
-    def test_a_note_joined_to_nothing_is_reported_and_stays_where_it_was(self):
-        self.assertIn(UNANCHORED_NOTE, self.untouched)
-        self.assertEqual(by_id(self.out, UNANCHORED_NOTE), by_id(self.doc, UNANCHORED_NOTE))
+    def test_a_note_joined_to_nothing_is_placed_beside_its_nearest_shape_and_gets_no_line(self):
+        free = by_id(self.out, FREE_NOTE)
+        self.assertNotIn(FREE_NOTE, self.untouched)
+        self.assertNotEqual((free["x"], free["y"]), (40, 900))
+        self.assertEqual([e["id"] for e in self.out["dst"] if e.get("type") == R.CONNECTION],
+                         [e["id"] for e in self.doc["dst"] if e.get("type") == R.CONNECTION])
+        nearest = by_id(self.out, nearest_shape_ids(self.doc, FREE_NOTE)[0])
+        self.assertLess(distance(centre(free), centre(nearest)), S.NOTE_W + S.SHAPE)
+
+    def test_nothing_is_left_where_it_was(self):
+        self.assertEqual(self.untouched, [])
 
     def test_laying_the_result_out_again_changes_nothing(self):
         again, _ = R.relayout(self.out)
@@ -188,8 +208,12 @@ class ReadsSentencesFromTheArrows(unittest.TestCase):
     def test_the_two_librarians_are_read_as_two_nodes(self):
         self.assertEqual([n.name for n in self.nodes.values()].count("Librarian"), 2)
 
-    def test_only_the_note_with_a_line_becomes_a_note(self):
-        self.assertEqual([n.eid for n in self.notes], ["shape_p17"])
+    def test_a_note_with_no_line_is_anchored_to_its_nearest_shape_and_has_no_links(self):
+        self.assertEqual([n.eid for n in self.notes], ["shape_p17", FREE_NOTE])
+        joined, free = self.notes
+        self.assertTrue(joined.links)
+        self.assertEqual(free.links, [])
+        self.assertIn(free.anchor.key, nearest_shape_ids(page(), FREE_NOTE))
 
 
 class PlacesNotesJoinedByConnections(unittest.TestCase):
@@ -223,6 +247,82 @@ class PlacesNotesJoinedByConnections(unittest.TestCase):
                 self.assertFalse(reaches_box(point, {**box, "width": 76, "height": 76}, slack=0))
 
 
+def box(el):
+    return (el["x"], el["y"], el.get("width", S.SHAPE), el.get("height", S.SHAPE))
+
+
+def overlaps(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def contains(outer, inner):
+    return (outer[0] <= inner[0] and outer[1] <= inner[1]
+            and inner[0] + inner[2] <= outer[0] + outer[2] and inner[1] + inner[3] <= outer[1] + outer[3])
+
+
+MEMBERS = {"shape_g1": {"shape_f1", "shape_f3", "shape_f5"},
+           "shape_g2": {"shape_f2", "shape_f7"},
+           "shape_g3": {"shape_f6"}}
+EMPTY_FRAME, UNFRAMED_SHAPE = "shape_g4", "shape_f8"
+NOTE_OF_MEMBER, NOTE_OF_UNFRAMED = "shape_n1", "shape_n2"
+
+
+class KeepsShapesInTheFramesDrawnRoundThem(unittest.TestCase):
+    def setUp(self):
+        self.doc = json.loads(FRAMED.read_text(encoding="utf-8"))
+        self.out, self.untouched = R.relayout(self.doc)
+
+    def frame(self, gid):
+        return box(by_id(self.out, gid))
+
+    def test_every_member_stays_inside_its_own_frame_with_the_smallest_frame_winning(self):
+        for gid, members in MEMBERS.items():
+            for sid in members:
+                with self.subTest(frame=gid, shape=sid):
+                    cx, cy = centre(by_id(self.out, sid))
+                    x, y, w, h = self.frame(gid)
+                    self.assertTrue(x <= cx <= x + w and y <= cy <= y + h)
+
+    def test_no_shape_overlaps_a_frame_it_does_not_belong_to(self):
+        for gid in MEMBERS:
+            for el in self.out["dst"]:
+                if el.get("type", "").startswith((R.ACTOR, R.WORK_OBJECT)) \
+                        and el["id"] not in MEMBERS[gid]:
+                    with self.subTest(frame=gid, shape=el["id"]):
+                        self.assertFalse(overlaps(box(el), self.frame(gid)))
+
+    def test_no_two_frames_overlap(self):
+        gids = list(MEMBERS)
+        for i, a in enumerate(gids):
+            for b in gids[i + 1:]:
+                with self.subTest(frames=(a, b)):
+                    self.assertFalse(overlaps(self.frame(a), self.frame(b)))
+
+    def test_the_note_of_a_framed_member_lies_inside_its_frame(self):
+        self.assertTrue(contains(self.frame("shape_g1"), box(by_id(self.out, NOTE_OF_MEMBER))))
+
+    def test_the_note_of_an_unframed_shape_stays_out_of_every_frame(self):
+        note = box(by_id(self.out, NOTE_OF_UNFRAMED))
+        for gid in MEMBERS:
+            with self.subTest(frame=gid):
+                self.assertFalse(overlaps(note, self.frame(gid)))
+
+    def test_an_empty_frame_keeps_its_size_and_goes_below_everything_else(self):
+        empty, before = by_id(self.out, EMPTY_FRAME), by_id(self.doc, EMPTY_FRAME)
+        self.assertEqual((empty["width"], empty["height"]), (before["width"], before["height"]))
+        for el in self.out["dst"]:
+            if "x" in el and el["id"] != EMPTY_FRAME:
+                with self.subTest(element=el["id"]):
+                    self.assertGreaterEqual(empty["y"], box(el)[1] + box(el)[3])
+
+    def test_everything_but_geometry_is_unchanged_and_the_layout_is_stable(self):
+        self.assertEqual(self.untouched, [])
+        for before, after in zip(self.doc["dst"], self.out["dst"]):
+            self.assertEqual(without_geometry(after), without_geometry(before))
+        again, _ = R.relayout(self.out)
+        self.assertEqual(again, self.out)
+
+
 class CommandLine(unittest.TestCase):
     def run_main(self, *argv):
         err = StringIO()
@@ -237,12 +337,10 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(ids(json.loads(target.read_text(encoding="utf-8"))), ids(page()))
 
-    def test_warns_about_the_note_it_cannot_place(self):
+    def test_warns_about_nothing_when_every_note_can_be_placed(self):
         with tempfile.TemporaryDirectory() as tmp:
             _, err = self.run_main(PAGE, "--out", Path(tmp) / "t.egn")
-        warnings = [line for line in err.splitlines() if line.startswith("warning:")]
-        self.assertEqual(len(warnings), 1)
-        self.assertIn(UNANCHORED_NOTE, warnings[0])
+        self.assertEqual([line for line in err.splitlines() if line.startswith("warning:")], [])
 
     def test_refuses_a_json_file_that_is_not_an_egon_story(self):
         with tempfile.TemporaryDirectory() as tmp:

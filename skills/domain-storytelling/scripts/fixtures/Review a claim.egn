@@ -35,15 +35,15 @@
    "type": "domainStory:actorPerson",
    "name": "Assessor",
    "id": "shape_0003",
-   "x": -38,
-   "y": -38
+   "x": 122,
+   "y": -98
   },
   {
    "type": "domainStory:actorSystem",
    "name": "Archive",
    "id": "shape_0004",
-   "x": 462,
-   "y": -218
+   "x": 312,
+   "y": -158
   },
   {
    "type": "domainStory:workObjectDocument",
@@ -57,14 +57,14 @@
    "name": "Case file",
    "id": "shape_0006",
    "x": -58,
-   "y": 142
+   "y": 132
   },
   {
    "type": "domainStory:workObjectPrinter",
    "name": "Copy",
    "id": "shape_0007",
    "x": 202,
-   "y": -148
+   "y": 22
   },
   {
    "type": "domainStory:workObjectEmail",
@@ -78,20 +78,20 @@
    "name": "Front office",
    "id": "shape_0009",
    "pickedColor": "black",
-   "x": -68,
+   "x": -135,
    "y": 272,
-   "width": 136,
-   "height": 168
+   "width": 270,
+   "height": 310
   },
   {
    "type": "domainStory:group",
    "name": "Back office",
    "id": "shape_0010",
    "pickedColor": "black",
-   "x": -68,
-   "y": -258,
-   "width": 636,
-   "height": 348
+   "x": 92,
+   "y": -198,
+   "width": 326,
+   "height": 195
   },
   {
    "type": "domainStory:textAnnotation",
@@ -108,8 +108,8 @@
    "type": "domainStory:textAnnotation",
    "name": "",
    "id": "shape_0012",
-   "x": -325,
-   "y": -332,
+   "x": -215,
+   "y": -2,
    "text": "Sent the same day.",
    "number": 65,
    "width": 210,
@@ -198,10 +198,10 @@
     {
      "original": {
       "x": -20,
-      "y": 180
+      "y": 170
      },
-     "x": -13,
-     "y": 231
+     "x": -14,
+     "y": 221
     }
    ],
    "source": "shape_0002",
@@ -218,18 +218,18 @@
     {
      "original": {
       "x": -20,
-      "y": 180
+      "y": 170
      },
-     "x": -15,
-     "y": 142
+     "x": 9,
+     "y": 132
     },
     {
      "original": {
-      "x": 0,
-      "y": 0
+      "x": 160,
+      "y": -60
      },
-     "x": -5,
-     "y": 51
+     "x": 122,
+     "y": -12
     }
    ],
    "source": "shape_0006",
@@ -244,19 +244,19 @@
    "waypoints": [
     {
      "original": {
-      "x": 0,
-      "y": 0
+      "x": 160,
+      "y": -60
      },
-     "x": 38,
-     "y": -17
+     "x": 194,
+     "y": -7
     },
     {
      "original": {
       "x": 240,
-      "y": -110
+      "y": 60
      },
-     "x": 202,
-     "y": -92
+     "x": 214,
+     "y": 22
     }
    ],
    "source": "shape_0003",
@@ -273,18 +273,18 @@
     {
      "original": {
       "x": 240,
-      "y": -110
+      "y": 60
      },
-     "x": 278,
-     "y": -120
+     "x": 263,
+     "y": 22
     },
     {
      "original": {
-      "x": 500,
-      "y": -180
+      "x": 350,
+      "y": -120
      },
-     "x": 462,
-     "y": -169
+     "x": 317,
+     "y": -67
     }
    ],
    "source": "shape_0007",
@@ -299,11 +299,11 @@
    "waypoints": [
     {
      "original": {
-      "x": 0,
-      "y": 0
+      "x": 160,
+      "y": -60
      },
-     "x": -38,
-     "y": -17
+     "x": 122,
+     "y": -64
     },
     {
      "original": {
@@ -311,7 +311,7 @@
       "y": -110
      },
      "x": -202,
-     "y": -92
+     "y": -105
     }
    ],
    "source": "shape_0003",
@@ -358,15 +358,15 @@
       "y": -180
      },
      "x": -462,
-     "y": -166
+     "y": -173
     },
     {
      "original": {
-      "x": 0,
-      "y": 0
+      "x": 160,
+      "y": -60
      },
-     "x": -38,
-     "y": -13
+     "x": 122,
+     "y": -66
     }
    ],
    "source": "shape_0001",
@@ -386,15 +386,15 @@
       "y": 180
      },
      "x": -312,
-     "y": 180
+     "y": 178
     },
     {
      "original": {
       "x": -20,
-      "y": 180
+      "y": 170
      },
      "x": -58,
-     "y": 180
+     "y": 171
     }
    ],
    "source": "shape_0005",
@@ -410,18 +410,18 @@
     {
      "original": {
       "x": 240,
-      "y": -110
+      "y": 60
      },
-     "x": 205,
-     "y": -72
+     "x": 202,
+     "y": 76
     },
     {
      "original": {
       "x": -20,
-      "y": 180
+      "y": 170
      },
-     "x": 14,
-     "y": 142
+     "x": 18,
+     "y": 153
     }
    ],
    "source": "shape_0007",
@@ -463,16 +463,16 @@
       "x": -240,
       "y": -110
      },
-     "x": -236,
-     "y": -148
+     "x": -202,
+     "y": -69
     },
     {
      "original": {
-      "x": -220,
-      "y": -300
+      "x": -110,
+      "y": 30
      },
-     "x": -223,
-     "y": -267
+     "x": -140,
+     "y": -2
     }
    ],
    "source": "shape_0008",
