@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run with: python3 test_relayout.py"""
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -442,6 +443,27 @@ class PrintsOnlyTheGeometryThatMoved(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("error:", err.getvalue())
             self.assertEqual(copy.read_bytes(), before)
+
+    def test_a_patch_written_to_a_hard_link_of_the_story_is_refused_and_the_story_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / PAGE.name
+            copy.write_bytes(PAGE.read_bytes())
+            link = Path(tmp) / "linked.egn"
+            os.link(copy, link)
+            before = copy.read_bytes()
+            err = StringIO()
+            with redirect_stdout(StringIO()), redirect_stderr(err):
+                code = R.main([str(copy), "--patch", "--out", str(link)])
+            self.assertEqual(code, 1)
+            self.assertIn("error:", err.getvalue())
+            self.assertEqual(copy.read_bytes(), before)
+
+    def test_a_patch_written_to_a_new_path_is_written_and_succeeds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "patch.json"
+            code, _ = self.patch_output(PAGE, "--patch", "--out", target)
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), self.patch)
 
 
 if __name__ == "__main__":
