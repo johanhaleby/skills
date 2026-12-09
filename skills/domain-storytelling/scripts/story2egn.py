@@ -967,12 +967,14 @@ def _paths_cross(one, two):
     shapes = [(x - NAME_GAP, y - NAME_GAP, w + 2 * NAME_GAP, h + 2 * NAME_GAP)
               for n in shared for x, y, w, h in (n.box, n.text_box)]
     mine, theirs = sample(one.path), sample(two.path)
-    ends = [path[0] if e.src is n else path[-1]
-            for n in shared for e, path in ((one, mine), (two, theirs))]
+    ends = [[path[0] if e.src is n else path[-1] for e, path in ((one, mine), (two, theirs))]
+            for n in shared]
 
     def away_from_shared(x, y):
+        # Contact is a point by both arrows' ends, a point by only one of them is a crossing
         return (not any(_inside(b, x, y) for b in shapes)
-                and all(math.hypot(x - ex, y - ey) > NAME_GAP for ex, ey in ends))
+                and not any(all(math.hypot(x - ex, y - ey) <= NAME_GAP for ex, ey in pair)
+                            for pair in ends))
     for p, q in zip(mine, mine[1:]):
         for r, t in zip(theirs, theirs[1:]):
             point = _crossing_point(p, q, r, t)

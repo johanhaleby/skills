@@ -758,6 +758,15 @@ class CountsArrowsThatCrossAwayFromTheirSharedShape(unittest.TestCase):
 
                 self.assertFalse(S._paths_cross(incoming, outgoing))
 
+    def test_a_crossing_beside_one_arrows_attachment_counts_when_the_other_attaches_elsewhere(self):
+        # The crossing is 3.5 px from the first arrow's attach point but 20 px from the second's.
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        first, other = S.Edge(hub, one), S.Edge(hub, two)
+        first.path = ("line", (0, 60), (0, 360))
+        other.path = ("line", (20, 60), (-200, 98.5))
+
+        self.assertTrue(S._paths_cross(first, other))
+
 
 class SeatsTheCastInReadingOrder(unittest.TestCase):
     """Sequence is carried by the numbers, but the eye still has to travel between them,
