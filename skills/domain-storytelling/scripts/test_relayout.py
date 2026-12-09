@@ -3,7 +3,7 @@
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
@@ -373,6 +373,63 @@ class CommandLine(unittest.TestCase):
             code, err = self.run_main(bad)
         self.assertEqual(code, 1)
         self.assertIn("error:", err)
+
+
+class PrintsOnlyTheGeometryThatMoved(unittest.TestCase):
+    def setUp(self):
+        self.doc = page()
+        self.out, _ = R.relayout(self.doc)
+        self.patch = R.geometry_patch(self.doc, self.out)
+
+    def patch_output(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = R.main([str(a) for a in argv])
+        return code, out.getvalue()
+
+    def test_a_generated_story_gives_an_empty_patch(self):
+        examples = sorted(EXAMPLES.glob("*.egn"))
+        self.assertTrue(examples)
+        for path in examples:
+            with self.subTest(story=path.name):
+                code, text = self.patch_output(path, "--patch")
+                self.assertEqual(code, 0)
+                self.assertEqual(json.loads(text), {})
+
+    def test_the_patch_is_keyed_by_element_id_with_geometry_fields_only(self):
+        self.assertTrue(self.patch)
+        for eid, fields in self.patch.items():
+            with self.subTest(element=eid):
+                self.assertTrue(fields)
+                self.assertLessEqual(set(fields), GEOMETRY)
+
+    def test_every_value_equals_the_one_the_laid_out_file_has(self):
+        for eid, fields in self.patch.items():
+            for key, value in fields.items():
+                with self.subTest(element=eid, field=key):
+                    self.assertEqual(value, by_id(self.out, eid)[key])
+
+    def test_applying_the_patch_to_the_input_gives_the_laid_out_story(self):
+        applied = json.loads(json.dumps(self.doc))
+        for eid, fields in self.patch.items():
+            by_id(applied, eid).update(fields)
+        self.assertEqual(applied, self.out)
+
+    def test_a_story_that_is_already_laid_out_gives_an_empty_patch(self):
+        self.assertEqual(R.geometry_patch(self.out, R.relayout(self.out)[0]), {})
+
+    def test_an_element_with_one_moved_field_carries_only_that_field(self):
+        moved = json.loads(json.dumps(self.out))
+        target = next(el for el in moved["dst"] if el.get("type", "").startswith(R.ACTOR))
+        laid_out_x = target["x"]
+        target["x"] += 37
+        patch = R.geometry_patch(moved, R.relayout(moved)[0])
+        self.assertEqual(patch[target["id"]], {"x": laid_out_x})
+
+    def test_the_command_line_prints_the_patch_as_json_and_succeeds(self):
+        code, text = self.patch_output(PAGE, "--patch")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(text), self.patch)
 
 
 if __name__ == "__main__":

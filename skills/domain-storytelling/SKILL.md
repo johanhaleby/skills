@@ -118,6 +118,10 @@ Standard library only. It writes two files next to the spec, or into `--out-dir`
 
 Always tell the user the paths that were written. Show the pictures inline if the host can display images, otherwise the paths are the deliverable. Never say a story was produced without naming its file.
 
+## Laying out an existing story again
+
+When a story's `.egn` already exists and its layout is wrong or out of date, run `scripts/relayout.py` on it rather than generating the story again. It moves the shapes, arrows, notes and frames and keeps every id, name and number, so links to the story's steps keep working. `references/relayout.md` has the command, the `--patch` output and how frames and notes are kept.
+
 ## Reading a story back
 
 `.egn`, `.egn.svg`, and legacy `.dst` files are read by the sibling `egn-to-text` skill.
