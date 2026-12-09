@@ -557,6 +557,7 @@ FRAME_TOP = 40      # room above the members for the frame's name
 FRAME_BOTTOM = 10   # margin under the lowest name
 FRAME_GAP = 20      # clearance between a frame and anything outside it
 FRAME_ROUNDS = 200
+FRAME_PROGRESS = 1.0  # square pixels an accepted move must take off an overlap
 FRAME_SETTLE = 3    # rounds of separating shapes and clearing frames again
 
 
@@ -645,8 +646,9 @@ def _clear_frames(nodes):
                 dx, dy = _way_out(_footprint(n), rects[key])
                 gap = lambda: _overlap_area(_grown(_footprint(n), FRAME_GAP), rect(key))
                 # A stranger only steps out onto free ground, by the nearest side that has some
+                walls = [r for k, r in rects.items() if k not in (key, n.frame)]
                 step = lambda: any(_try([n], mx, my, gap) for mx, my in _ways_out(_footprint(n), rects[key])
-                                   if _free_at(n, mx, my, nodes))
+                                   if _free_at(n, mx, my, nodes, walls))
                 if n.kind == "wo" and n.frame is None:
                     moved = step() or _try(members, -dx, -dy, gap)
                 else:
@@ -673,7 +675,8 @@ def _try(shapes, dx, dy, gap):
     before = gap()
     for s in free:
         s.cx, s.cy = s.cx + dx, s.cy + dy
-    if gap() < before:
+    # A move too small to show would only spend the rounds
+    if gap() < before - FRAME_PROGRESS:
         return True
     for s in free:
         s.cx, s.cy = s.cx - dx, s.cy - dy
@@ -685,11 +688,12 @@ def _grown(box, pad):
     return (x - pad, y - pad, w + 2 * pad, h + 2 * pad)
 
 
-def _free_at(node, dx, dy, nodes):
-    """Whether node's footprint, moved by dx, dy, lands clear of every other shape."""
+def _free_at(node, dx, dy, nodes, walls=()):
+    """Whether node's footprint, moved by dx, dy, lands clear of every other shape and of walls."""
     x, y, w, h = _footprint(node)
     moved = (x + dx, y + dy, w, h)
-    return not any(_overlap(moved, _footprint(o), pad=0) for o in nodes.values() if o is not node)
+    return not any(_overlap(moved, _footprint(o), pad=0) for o in nodes.values() if o is not node) \
+        and not any(_overlap(moved, wall, pad=FRAME_GAP) for wall in walls)
 
 
 def _crowded(nodes):

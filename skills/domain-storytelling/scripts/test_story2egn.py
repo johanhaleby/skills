@@ -291,6 +291,22 @@ class WritesWhatEgonReads(unittest.TestCase):
                 actor["at"] = cell
         self.assert_no_stranger_inside_a_frame(spec)
 
+    def test_a_stranger_does_not_step_out_of_a_frame_into_the_clearance_of_another(self):
+        spec = framed_story(["Ann", "Bob", "Cy", "Dee"],
+                            [{"name": "FR0", "members": ["Ann", "Bob"]}, {"name": "FR1", "members": ["Dee", "Cy"]}])
+        for actor, cell in zip(spec["actors"], ([-3, 1], None, None, [-2, -3])):
+            if cell:
+                actor["at"] = cell
+        self.assert_no_stranger_inside_a_frame(spec)
+
+    def test_a_frame_move_too_small_to_show_does_not_spend_the_rounds_clearing_a_stranger(self):
+        spec = framed_story(["Ann", "Bob", "Cy", "Dee"],
+                            [{"name": "FR0", "members": ["Ann", "Dee"]}, {"name": "FR1", "members": ["Cy", "Bob"]}])
+        for actor, cell in zip(spec["actors"], (None, [1, 2], None, [-3, 3])):
+            if cell:
+                actor["at"] = cell
+        self.assert_no_stranger_inside_a_frame(spec)
+
     def test_the_canvas_holds_a_frame_whose_name_is_wider_than_everything_in_it(self):
         spec = framed_story(["Ann"], [{"name": "Subdomain " + "x" * 90, "members": ["Ann"]}],
                             steps=[("Ann", "Form", "Document", None)])
