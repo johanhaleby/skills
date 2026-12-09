@@ -735,6 +735,29 @@ class CountsArrowsThatCrossAwayFromTheirSharedShape(unittest.TestCase):
     def test_two_straight_arrows_fanning_out_of_one_hub_do_not_cross(self):
         self.assertFalse(S._paths_cross(*self.arrows(("line", (0, 0), (100, 500)))))
 
+    def test_a_crossing_on_a_segment_that_starts_on_the_name_still_counts(self):
+        # The long line's first sampled segment starts under the name, but the crossing is
+        # below it, clear of both the icon and the name.
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        first, other = S.Edge(hub, one), S.Edge(hub, two)
+        first.path = ("line", (-5, 45), (-1200, 95))
+        other.path = ("line", (-22, 60), (-22, 30))
+
+        self.assertTrue(S._paths_cross(first, other))
+
+    def test_two_arrows_that_only_touch_where_they_attach_to_the_hub_do_not_cross(self):
+        hub, one, two = (S.Node(k, "actor", k, "Person") for k in ("hub", "one", "two"))
+        attach = (0.0, 60.0)
+        incoming, outgoing = S.Edge(one, hub), S.Edge(hub, two)
+        incoming.path = ("line", (300, 60), attach)
+        for degrees in (195, 225, 270):
+            with self.subTest(degrees=degrees):
+                angle = math.radians(degrees)
+                end = (attach[0] + 300 * math.cos(angle), attach[1] + 300 * math.sin(angle))
+                outgoing.path = ("line", attach, end)
+
+                self.assertFalse(S._paths_cross(incoming, outgoing))
+
 
 class SeatsTheCastInReadingOrder(unittest.TestCase):
     """Sequence is carried by the numbers, but the eye still has to travel between them,

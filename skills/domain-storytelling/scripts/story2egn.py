@@ -944,22 +944,41 @@ def _hits(r, e, nodes):
     return count
 
 
+def _crossing_point(p1, p2, p3, p4):
+    """Where segment p1p2 crosses segment p3p4, or None when they do not cross."""
+    if not _segments_cross(p1, p2, p3, p4):
+        return None
+    (ax, ay), (bx, by), (cx, cy), (dx, dy) = p1, p2, p3, p4
+    turn = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
+    if not turn:
+        # Parallel segments that rounding lets through lie along each other, they do not cross
+        return None
+    s = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / turn
+    return ax + s * (bx - ax), ay + s * (by - ay)
+
+
 def _paths_cross(one, two):
     """Whether two routed arrows cross away from a shared endpoint."""
     shared = [n for n in (one.src, one.dst) if n in (two.src, two.dst)]
     if not shared:
         return _routes_cross(one.path, two.path)
-    # Two arrows out of one hub meet at its icon and name, which is no crossing, but a bowed one
-    # can still swing over its neighbour further out, so only the part on the shape is ignored.
+    # Two arrows out of one hub meet at its icon and name, and may touch where both attach to it,
+    # which is no crossing, but a bowed one can still swing over its neighbour just beside it
     shapes = [(x - NAME_GAP, y - NAME_GAP, w + 2 * NAME_GAP, h + 2 * NAME_GAP)
               for n in shared for x, y, w, h in (n.box, n.text_box)]
+    mine, theirs = sample(one.path), sample(two.path)
+    ends = [path[0] if e.src is n else path[-1]
+            for n in shared for e, path in ((one, mine), (two, theirs))]
 
-    def clear_of_shared(path):
-        pts = sample(path)
-        return [(p, q) for p, q in zip(pts, pts[1:])
-                if not any(_inside(b, *p) or _inside(b, *q) for b in shapes)]
-    mine, theirs = clear_of_shared(one.path), clear_of_shared(two.path)
-    return any(_segments_cross(p, q, r, t) for p, q in mine for r, t in theirs)
+    def away_from_shared(x, y):
+        return (not any(_inside(b, x, y) for b in shapes)
+                and all(math.hypot(x - ex, y - ey) > NAME_GAP for ex, ey in ends))
+    for p, q in zip(mine, mine[1:]):
+        for r, t in zip(theirs, theirs[1:]):
+            point = _crossing_point(p, q, r, t)
+            if point and away_from_shared(*point):
+                return True
+    return False
 
 
 def _routes_cross(one, two, n=48):
