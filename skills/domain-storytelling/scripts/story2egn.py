@@ -613,43 +613,74 @@ def _clear_frames(nodes):
     and the frame moves off it instead, and of two frames on top of each other the later
     one moves.
     """
+    stuck = set()   # pairs that pins hold together, so no move can part them
     for _ in range(FRAME_ROUNDS):
         moved = False
         frames = _frames(nodes)
-        rects = {key: frame_rect(members, name=members[0].frame_name) for key, members in frames.items()}
+        rect = lambda key: frame_rect(frames[key], name=frames[key][0].frame_name)
+        rects = {key: rect(key) for key in frames}
         for earlier, later in itertools.combinations(rects, 2):
-            if _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
-                dx, dy = _way_out(rects[later], rects[earlier])
-                # A frame held by pins stays, and the other one moves the opposite way
-                moved = _shift(frames[later], dx, dy) or _shift(frames[earlier], -dx, -dy)
-                if moved:
-                    break
+            if (earlier, later) in stuck or not _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
+                continue
+            dx, dy = _way_out(rects[later], rects[earlier])
+            gap = lambda: _overlap_area(_grown(rect(later), FRAME_GAP), rect(earlier))
+            # A frame held by pins stays, and the other one moves the opposite way
+            moved = _try(frames[later], dx, dy, gap) or _try(frames[earlier], -dx, -dy, gap)
+            if moved:
+                break
+            stuck.add((earlier, later))
         if moved:
             continue
         for key, members in frames.items():
-            rect = rects[key]
             for n in nodes.values():
-                if n.frame == key or not _overlap(_footprint(n), rect, pad=FRAME_GAP):
+                if (key, n.key) in stuck or n.frame == key \
+                        or not _overlap(_footprint(n), rects[key], pad=FRAME_GAP):
                     continue
-                dx, dy = _way_out(_footprint(n), rect)
+                dx, dy = _way_out(_footprint(n), rects[key])
+                gap = lambda: _overlap_area(_grown(_footprint(n), FRAME_GAP), rect(key))
+                # A stranger only steps out onto free ground
+                step = lambda: _try([n], dx, dy, gap) if _free_at(n, dx, dy, nodes) else False
                 if n.kind == "wo" and n.frame is None:
-                    moved = _shift([n], dx, dy) or _shift(members, -dx, -dy)
+                    moved = step() or _try(members, -dx, -dy, gap)
                 else:
-                    moved = _shift(members, -dx, -dy) or _shift([n], dx, dy)
+                    moved = _try(members, -dx, -dy, gap) or step()
                 if moved:
                     break
+                stuck.add((key, n.key))
             if moved:
                 break
         if not moved:
             return
 
 
-def _shift(shapes, dx, dy):
-    """Move the unpinned shapes by dx, dy, and say whether any moved."""
+def _try(shapes, dx, dy, gap):
+    """Move the unpinned shapes by dx, dy if that shrinks gap(), and say whether they moved.
+
+    A pinned member can hold a frame across the same edge however far the others go.
+    """
     free = [s for s in shapes if not s.pinned]
+    if not free:
+        return False
+    before = gap()
     for s in free:
         s.cx, s.cy = s.cx + dx, s.cy + dy
-    return bool(free)
+    if gap() < before:
+        return True
+    for s in free:
+        s.cx, s.cy = s.cx - dx, s.cy - dy
+    return False
+
+
+def _grown(box, pad):
+    x, y, w, h = box
+    return (x - pad, y - pad, w + 2 * pad, h + 2 * pad)
+
+
+def _free_at(node, dx, dy, nodes):
+    """Whether node's footprint, moved by dx, dy, lands clear of every other shape."""
+    x, y, w, h = _footprint(node)
+    moved = (x + dx, y + dy, w, h)
+    return not any(_overlap(moved, _footprint(o), pad=0) for o in nodes.values() if o is not node)
 
 
 def _crowded(nodes):
@@ -1835,7 +1866,7 @@ def _report(title, prefix, warnings):
     return warnings
 
 
-def canvas_box(nodes, notes, groups=()):
+def canvas_box(nodes, notes):
     """The drawn extent plus its margin, which is the picture's own size.
 
     The reading check and the renderer both need it, and a picture whose reported
@@ -1843,8 +1874,8 @@ def canvas_box(nodes, notes, groups=()):
     """
     boxes = [b for n in nodes.values() for b in (n.box, n.label_box)]
     boxes += [n.box for n in notes]
-    boxes += [frame_rect(members, [n for n in notes if n.anchor in members], name)
-              for name, members in groups if members]
+    boxes += [frame_rect(members, [n for n in notes if n.anchor in members], members[0].frame_name)
+              for members in _frames(nodes).values()]
     boxes = boxes or [(0.0, 0.0, float(SHAPE), float(SHAPE))]
     return (min(b[0] for b in boxes) - CANVAS_PAD, min(b[1] for b in boxes) - CANVAS_PAD,
             max(b[0] + b[2] for b in boxes) + CANVAS_PAD, max(b[1] + b[3] for b in boxes) + CANVAS_PAD)
@@ -2378,7 +2409,7 @@ def render_svg(spec, nodes, edges, notes, groups, icons, board=False):
     P = Paint(board_id(spec["title"])) if board else EGON
     # Measured from real boxes rather than from centres, because a note is as
     # tall as its text and a fixed half-shape would crop the long ones.
-    min_x, min_y, max_x, max_y = canvas_box(nodes, notes, groups)
+    min_x, min_y, max_x, max_y = canvas_box(nodes, notes)
 
     marked = any(e.changed for e in edges)
     # The title block is not a shape, so nothing in the boxes above reserves room

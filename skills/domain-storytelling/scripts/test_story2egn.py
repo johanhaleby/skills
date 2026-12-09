@@ -249,6 +249,26 @@ class WritesWhatEgonReads(unittest.TestCase):
                 self.assertFalse(S._overlap(S._footprint(a), S._footprint(b), pad=0),
                                  f"{a.name} and {b.name} overlap")
 
+    def test_two_overlapping_frames_held_by_pins_do_not_send_a_free_actor_far_away(self):
+        spec = framed_story(["Ann", "Bob", "Cy", "Dee"],
+                            [{"name": "One", "members": ["Ann", "Bob"]},
+                             {"name": "Two", "members": ["Cy", "Dee"]}])
+        for actor, cell in zip(spec["actors"], ([0, 0], [1, 0], None, [-1, 0])):
+            if cell:
+                actor["at"] = cell
+        nodes, edges, notes, groups = model(spec)
+        for n in nodes.values():
+            self.assertLess(max(abs(n.cx), abs(n.cy)), 2000, f"{n.name} was pushed away to {(n.cx, n.cy)}")
+
+    def test_an_actor_stepped_out_of_a_fully_pinned_frame_does_not_land_on_another_actor(self):
+        spec = framed_story(["Ann", "Bob", "Cy", "Dee"], [{"name": "One", "members": ["Ann", "Bob"]}])
+        for actor, cell in zip(spec["actors"], ([1, 0], [-1, 1], None, [0, 2])):
+            if cell:
+                actor["at"] = cell
+        nodes, edges, notes, groups = model(spec)
+        for a, b in itertools.combinations(nodes.values(), 2):
+            self.assertFalse(S._overlap(a.box, b.box, pad=0), f"{a.name} and {b.name} overlap")
+
     def test_the_canvas_holds_a_frame_whose_name_is_wider_than_everything_in_it(self):
         spec = framed_story(["Ann"], [{"name": "Subdomain " + "x" * 90, "members": ["Ann"]}],
                             steps=[("Ann", "Form", "Document", None)])
@@ -1074,6 +1094,14 @@ class SaysWhenAPictureIsTooWideToRead(unittest.TestCase):
                 continue
             with self.subTest(story=spec_file.name):
                 self.assertEqual([], self.reading(json.loads(spec_file.read_text())))
+
+    def test_a_frame_title_wider_than_the_readable_width_is_reported(self):
+        spec = framed_story(["Ann"], [{"name": "Subdomain " + "x" * 400, "members": ["Ann"]}],
+                            steps=[("Ann", "Form", "Document", None)])
+
+        warnings = self.reading(spec)
+
+        self.assertTrue(any("wide" in w for w in warnings), warnings)
 
     def test_it_reaches_stderr_under_a_reading_prefix(self):
         spec = json.loads((EXAMPLES / "oversized.story.json").read_text())
