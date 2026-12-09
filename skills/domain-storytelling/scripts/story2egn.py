@@ -615,6 +615,7 @@ def _clear_frames(nodes):
     one moves.
     """
     stuck = set()   # pairs that pins hold together, so no move can part them
+    seen = {_layout(nodes)}   # a move back to one of these would start a cycle
     for _ in range(FRAME_ROUNDS):
         moved = False
         frames = _frames(nodes)
@@ -623,9 +624,10 @@ def _clear_frames(nodes):
         for earlier, later in itertools.combinations(rects, 2):
             if (earlier, later) in stuck or not _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
                 continue
-            gap = lambda: _frame_trouble(nodes)
+            gap = lambda: _overlap_area(_grown(rect(later), FRAME_GAP), rect(earlier))
+            attempt = lambda shapes, dx, dy: _try(shapes, dx, dy, gap, nodes, seen)
             # A frame held by pins stays, and the other one moves the opposite way
-            moved = any(_try(frames[later], dx, dy, gap) or _try(frames[earlier], -dx, -dy, gap)
+            moved = any(attempt(frames[later], dx, dy) or attempt(frames[earlier], -dx, -dy)
                         for dx, dy in _ways_out(rects[later], rects[earlier]))
             if moved:
                 break
@@ -639,13 +641,13 @@ def _clear_frames(nodes):
                         or not _overlap(_footprint(n), rects[key], pad=FRAME_GAP):
                     continue
                 ways = _ways_out(_footprint(n), rects[key])
-                gap = lambda: _frame_trouble(nodes)
+                gap = lambda: _overlap_area(_grown(_footprint(n), FRAME_GAP), rect(key))
                 walls = [r for k, r in rects.items() if k not in (key, n.frame)]
                 # A stranger only steps out onto free ground, by the nearest side that has some
                 landings = lambda: sorted((m for m in (_landing(n, dx, dy, nodes, walls) for dx, dy in ways) if m),
                                           key=lambda m: abs(m[0]) + abs(m[1]))
-                step = lambda: any(_try([n], *move, gap) for move in landings())
-                shove = lambda: any(_try(members, -dx, -dy, gap) for dx, dy in ways)
+                step = lambda: any(_try([n], *move, gap, nodes, seen) for move in landings())
+                shove = lambda: any(_try(members, -dx, -dy, gap, nodes, seen) for dx, dy in ways)
                 moved = step() or shove() if n.kind == "wo" and n.frame is None else shove() or step()
                 if moved:
                     break
@@ -659,11 +661,7 @@ def _clear_frames(nodes):
 
 
 def _frame_trouble(nodes):
-    """How much the frames overlap each other and the shapes that are not in them, in square pixels.
-
-    A move is kept only when this falls, so clearing one stranger can never push a frame
-    onto another and back again.
-    """
+    """How much the frames overlap each other and the shapes that are not in them, in square pixels."""
     frames = _frames(nodes)
     rects = {key: frame_rect(members, name=members[0].frame_name) for key, members in frames.items()}
     trouble = sum(_overlap_area(_grown(a, FRAME_GAP), b) for a, b in itertools.combinations(rects.values(), 2))
@@ -672,19 +670,27 @@ def _frame_trouble(nodes):
     return trouble
 
 
-def _try(shapes, dx, dy, gap):
-    """Move the unpinned shapes by dx, dy if that shrinks gap(), and say whether they moved.
+def _layout(nodes):
+    return tuple((round(n.cx), round(n.cy)) for n in nodes.values())
 
-    A pinned member can hold a frame across the same edge however far the others go.
+
+def _try(shapes, dx, dy, gap, nodes, seen):
+    """Move the unpinned shapes by dx, dy, keep the move if it helps, and say whether it was kept.
+
+    A move helps when it shrinks gap(), the overlap it was made for, by more than rounding,
+    without adding to the frames' trouble elsewhere and without going back to a layout
+    already seen. A pinned member can hold a frame across the same edge however far the
+    others go, and two strangers can trade one frame between them, so both checks matter.
     """
     free = [s for s in shapes if not s.pinned]
     if not free:
         return False
-    before = gap()
+    before, trouble = gap(), _frame_trouble(nodes)
     for s in free:
         s.cx, s.cy = s.cx + dx, s.cy + dy
-    # A move too small to show would only spend the rounds
-    if gap() < before - FRAME_PROGRESS:
+    layout = _layout(nodes)
+    if gap() < before - FRAME_PROGRESS and _frame_trouble(nodes) <= trouble and layout not in seen:
+        seen.add(layout)
         return True
     for s in free:
         s.cx, s.cy = s.cx - dx, s.cy - dy

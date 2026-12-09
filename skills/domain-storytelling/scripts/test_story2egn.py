@@ -344,6 +344,17 @@ class WritesWhatEgonReads(unittest.TestCase):
                 self.assertFalse(S._overlap(S._footprint(n), (x, y, w, h), pad=0),
                                  f"{n.name} overlaps the frame {name}")
 
+    def test_a_frame_shove_stops_before_it_lays_a_member_on_a_pinned_neighbour(self):
+        spec = framed_story(["A", "B", "C"], [{"name": "FR", "members": ["A", "B"]}])
+        spec["actors"][1]["at"] = [2, 0]
+        nodes, edges, notes, groups = model(spec)
+        for a, b in itertools.combinations(nodes.values(), 2):
+            self.assertFalse(S._overlap(a.box, b.box, pad=0), f"{a.name} and {b.name} overlap")
+
+    def test_a_frame_in_a_chain_of_seven_is_cleared_of_every_work_object(self):
+        spec = framed_story(list("ABCDEFG"), [{"name": "FR", "members": list("BCDEF")}])
+        self.assert_no_stranger_inside_a_frame(spec)
+
     def test_a_stranger_takes_the_exit_that_ends_nearest_not_the_side_that_starts_nearest(self):
         mia = S.Node("mia", "actor", "Mia", "Person", pinned=True)
         gus = S.Node("gus", "actor", "Gus", "Person", pinned=True)
