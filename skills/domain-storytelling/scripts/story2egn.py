@@ -613,7 +613,32 @@ def _clear_frames(nodes):
     A work object that strays into a frame steps out. An actor holds its seat on the ring
     and the frame moves off it instead, and of two frames on top of each other the later
     one moves.
+
+    Some layouts only clear by passing one actor over another on the way, and others end with
+    an actor left on another that way, so the frames are cleared twice from the same start,
+    once allowing such a pass and once refusing it. The run whose frames overlap less wins,
+    since a shape inside a frame it is not in misstates who belongs there, then the one with
+    fewer actors on one another, and on a tie the first.
     """
+    start = _positions(nodes)
+    _clear_frames_once(nodes, strict=False)
+    loose, score = _positions(nodes), (_frame_trouble(nodes), _actors_on_actors(nodes))
+    _restore(nodes, start)
+    _clear_frames_once(nodes, strict=True)
+    if (_frame_trouble(nodes), _actors_on_actors(nodes)) >= score:
+        _restore(nodes, loose)
+
+
+def _positions(nodes):
+    return {key: (n.cx, n.cy) for key, n in nodes.items()}
+
+
+def _restore(nodes, positions):
+    for key, (x, y) in positions.items():
+        nodes[key].cx, nodes[key].cy = x, y
+
+
+def _clear_frames_once(nodes, strict):
     stuck = set()   # pairs that pins hold together, so no move can part them
     seen = {_layout(nodes)}   # a move back to one of these would start a cycle
     for _ in range(FRAME_ROUNDS):
@@ -625,7 +650,7 @@ def _clear_frames(nodes):
             if (earlier, later) in stuck or not _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
                 continue
             gap = lambda: _overlap_area(_grown(rect(later), FRAME_GAP), rect(earlier))
-            attempt = lambda shapes, dx, dy: _try(shapes, dx, dy, gap, nodes, seen)
+            attempt = lambda shapes, dx, dy: _try(shapes, dx, dy, gap, nodes, seen, strict)
             # A frame held by pins stays, and the other one moves the opposite way
             moved = any(attempt(frames[later], dx, dy) or attempt(frames[earlier], -dx, -dy)
                         for dx, dy in _ways_out(rects[later], rects[earlier]))
@@ -646,8 +671,8 @@ def _clear_frames(nodes):
                 # A stranger only steps out onto free ground, by the nearest side that has some
                 landings = lambda: sorted((m for m in (_landing(n, dx, dy, nodes, walls) for dx, dy in ways) if m),
                                           key=lambda m: abs(m[0]) + abs(m[1]))
-                step = lambda: any(_try([n], *move, gap, nodes, seen) for move in landings())
-                shove = lambda: any(_try(members, -dx, -dy, gap, nodes, seen) for dx, dy in ways)
+                step = lambda: any(_try([n], *move, gap, nodes, seen, strict) for move in landings())
+                shove = lambda: any(_try(members, -dx, -dy, gap, nodes, seen, strict) for dx, dy in ways)
                 moved = step() or shove() if n.kind == "wo" and n.frame is None else shove() or step()
                 if moved:
                     break
@@ -680,14 +705,16 @@ def _layout(nodes):
     return tuple((round(n.cx), round(n.cy)) for n in nodes.values())
 
 
-def _try(shapes, dx, dy, gap, nodes, seen):
+def _try(shapes, dx, dy, gap, nodes, seen, strict):
     """Move the unpinned shapes by dx, dy, keep the move if it helps, and say whether it was kept.
 
     A move helps when it shrinks gap(), the overlap it was made for, by more than rounding
-    without adding to the frames' trouble elsewhere. A move that leaves gap() alone still helps
-    when it shrinks that trouble overall and lifts one actor off another, which nothing after
-    this step would do. Either way it must not go back to a layout already seen. A pinned member can hold a frame across the same edge however far the
-    others go, and two strangers can trade one frame between them, so both checks matter.
+    without adding to the frames' trouble elsewhere, and when strict, without laying one actor
+    on another. A move that leaves gap() alone still helps when it shrinks that trouble overall
+    and lifts one actor off another, which nothing after this step would do. Either way it must
+    not go back to a layout already seen. A pinned member can hold a frame across the same edge
+    however far the others go, and two strangers can trade one frame between them, so both
+    checks matter.
     """
     free = [s for s in shapes if not s.pinned]
     if not free:
@@ -696,8 +723,9 @@ def _try(shapes, dx, dy, gap, nodes, seen):
     for s in free:
         s.cx, s.cy = s.cx + dx, s.cy + dy
     layout, after = _layout(nodes), _frame_trouble(nodes)
-    helps = (gap() < before - FRAME_PROGRESS and after <= trouble) or (
-        after < trouble - FRAME_PROGRESS and _actors_on_actors(nodes) < crowding)
+    crowded = _actors_on_actors(nodes)
+    helps = (gap() < before - FRAME_PROGRESS and after <= trouble and (crowded <= crowding or not strict)) or (
+        after < trouble - FRAME_PROGRESS and crowded < crowding)
     if helps and layout not in seen:
         seen.add(layout)
         return True

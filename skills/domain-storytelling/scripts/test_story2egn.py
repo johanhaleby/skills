@@ -359,6 +359,14 @@ class WritesWhatEgonReads(unittest.TestCase):
         for a, b in itertools.combinations(nodes.values(), 2):
             self.assertFalse(S._overlap(a.box, b.box, pad=0), f"{a.name} and {b.name} overlap")
 
+    def test_frames_cleared_past_an_actor_leave_no_two_shapes_overlapping(self):
+        spec = framed_story(list("ABCD"), [{"name": "One", "members": ["B", "C"]}, {"name": "Two", "members": ["A", "D"]}])
+        spec["actors"][2]["at"] = [-1, 0]
+        spec["actors"][3]["at"] = [0, 0]
+        nodes, edges, notes, groups = model(spec)
+        for a, b in itertools.combinations(nodes.values(), 2):
+            self.assertFalse(S._overlap(a.box, b.box, pad=0), f"{a.name} and {b.name} overlap")
+
     def test_a_frame_in_a_chain_of_seven_is_cleared_of_every_work_object(self):
         spec = framed_story(list("ABCDEFG"), [{"name": "FR", "members": list("BCDEF")}])
         self.assert_no_stranger_inside_a_frame(spec)
