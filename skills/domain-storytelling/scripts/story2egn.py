@@ -213,6 +213,7 @@ class Node:
         self.changed = changed
         self.spoke = ()
         self.frame = None       # the frame it is drawn inside, if any
+        self.frame_name = ""
         self.steps = set()      # numbers of the sentences that mention it, for the board's tags
         self.cx = self.cy = 0.0
         self.eid = None
@@ -229,7 +230,7 @@ class Node:
     @property
     def text_box(self):
         """The box the name is drawn in, sized from its wrapped lines and not from the room label_box reserves."""
-        lines = wrap(self.name)
+        lines = wrap(self.name) or [""]
         w = max(len(line) for line in lines) * CHAR_W
         return (self.cx - w / 2, self.cy + HALF + NAME_TOP - NAME_PT,
                 w, NAME_PT * 1.3 + (len(lines) - 1) * NAME_LINE_H)
@@ -347,10 +348,10 @@ def build(spec):
     groups = [(g["name"], [nodes[m] for m in g.get("members") or []])
               for g in spec.get("groups") or []]
     # A shape is drawn inside one frame, so a member two groups name stays in the first
-    for i, (_, members) in enumerate(groups):
+    for i, (name, members) in enumerate(groups):
         for m in members:
             if m.frame is None:
-                m.frame = i
+                m.frame, m.frame_name = i, name
     groups = [(name, [m for m in members if m.frame == i]) for i, (name, members) in enumerate(groups)]
     return nodes, edges, notes, groups
 
@@ -540,6 +541,12 @@ def layout(nodes, edges, seating=None):
     _gather_frames(nodes)
     _separate(nodes)
     _clear_frames(nodes)
+    # Stepping a work object out of a frame can put it on another shape
+    for _ in range(FRAME_SETTLE if _frames(nodes) else 0):
+        if not _crowded(nodes):
+            break
+        _separate(nodes)
+        _clear_frames(nodes)
     for n in nodes.values():
         n.cx, n.cy = _snap(n.cx), _snap(n.cy)
 
@@ -550,6 +557,7 @@ FRAME_TOP = 40      # room above the members for the frame's name
 FRAME_BOTTOM = 10   # margin under the lowest name
 FRAME_GAP = 20      # clearance between a frame and anything outside it
 FRAME_ROUNDS = 200
+FRAME_SETTLE = 3    # rounds of separating shapes and clearing frames again
 
 
 def _frames(nodes):
@@ -608,15 +616,14 @@ def _clear_frames(nodes):
     for _ in range(FRAME_ROUNDS):
         moved = False
         frames = _frames(nodes)
-        rects = {key: frame_rect(members) for key, members in frames.items()}
+        rects = {key: frame_rect(members, name=members[0].frame_name) for key, members in frames.items()}
         for earlier, later in itertools.combinations(rects, 2):
             if _overlap(rects[later], rects[earlier], pad=FRAME_GAP):
                 dx, dy = _way_out(rects[later], rects[earlier])
-                for m in frames[later]:
-                    if not m.pinned:
-                        m.cx, m.cy = m.cx + dx, m.cy + dy
-                moved = True
-                break
+                # A frame held by pins stays, and the other one moves the opposite way
+                moved = _shift(frames[later], dx, dy) or _shift(frames[earlier], -dx, -dy)
+                if moved:
+                    break
         if moved:
             continue
         for key, members in frames.items():
@@ -625,18 +632,33 @@ def _clear_frames(nodes):
                 if n.frame == key or not _overlap(_footprint(n), rect, pad=FRAME_GAP):
                     continue
                 dx, dy = _way_out(_footprint(n), rect)
-                if n.kind == "wo" and not n.pinned and n.frame is None:
-                    n.cx, n.cy = n.cx + dx, n.cy + dy
+                if n.kind == "wo" and n.frame is None:
+                    moved = _shift([n], dx, dy) or _shift(members, -dx, -dy)
                 else:
-                    for m in members:
-                        if not m.pinned:
-                            m.cx, m.cy = m.cx - dx, m.cy - dy
-                moved = True
-                break
+                    moved = _shift(members, -dx, -dy) or _shift([n], dx, dy)
+                if moved:
+                    break
             if moved:
                 break
         if not moved:
             return
+
+
+def _shift(shapes, dx, dy):
+    """Move the unpinned shapes by dx, dy, and say whether any moved."""
+    free = [s for s in shapes if not s.pinned]
+    for s in free:
+        s.cx, s.cy = s.cx + dx, s.cy + dy
+    return bool(free)
+
+
+def _crowded(nodes):
+    """Whether two shapes' footprints overlap where at least one of them can move."""
+    for a, b in itertools.combinations(nodes.values(), 2):
+        if (a.kind == "wo" and not a.pinned) or (b.kind == "wo" and not b.pinned):
+            if _overlap(_footprint(a), _footprint(b), pad=0):
+                return True
+    return False
 
 
 def _footprint(node):
@@ -1813,7 +1835,7 @@ def _report(title, prefix, warnings):
     return warnings
 
 
-def canvas_box(nodes, notes):
+def canvas_box(nodes, notes, groups=()):
     """The drawn extent plus its margin, which is the picture's own size.
 
     The reading check and the renderer both need it, and a picture whose reported
@@ -1821,6 +1843,8 @@ def canvas_box(nodes, notes):
     """
     boxes = [b for n in nodes.values() for b in (n.box, n.label_box)]
     boxes += [n.box for n in notes]
+    boxes += [frame_rect(members, [n for n in notes if n.anchor in members], name)
+              for name, members in groups if members]
     boxes = boxes or [(0.0, 0.0, float(SHAPE), float(SHAPE))]
     return (min(b[0] for b in boxes) - CANVAS_PAD, min(b[1] for b in boxes) - CANVAS_PAD,
             max(b[0] + b[2] for b in boxes) + CANVAS_PAD, max(b[1] + b[3] for b in boxes) + CANVAS_PAD)
@@ -2354,7 +2378,7 @@ def render_svg(spec, nodes, edges, notes, groups, icons, board=False):
     P = Paint(board_id(spec["title"])) if board else EGON
     # Measured from real boxes rather than from centres, because a note is as
     # tall as its text and a fixed half-shape would crop the long ones.
-    min_x, min_y, max_x, max_y = canvas_box(nodes, notes)
+    min_x, min_y, max_x, max_y = canvas_box(nodes, notes, groups)
 
     marked = any(e.changed for e in edges)
     # The title block is not a shape, so nothing in the boxes above reserves room

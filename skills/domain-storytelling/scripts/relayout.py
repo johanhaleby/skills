@@ -176,10 +176,11 @@ def read_story(elements):
         notes.append(note)
 
     frames = [el for el in elements if el.get("type") == GROUP]
+    names = {el["id"]: el.get("name") or "" for el in frames}
     for shape in shapes:
         home = _frame_of(shape, frames)
         if home is not None:
-            nodes[shape["id"]].frame = home
+            nodes[shape["id"]].frame, nodes[shape["id"]].frame_name = home, names[home]
     groups = [(el["id"], [n for n in nodes.values() if n.frame == el["id"]]) for el in frames]
     return nodes, edges, notes, groups
 
@@ -194,7 +195,8 @@ def _frame_of(shape, frames):
         if shape["id"] in (el.get("children") or el.get("members") or []) \
                 or el["id"] in (shape.get("parent"), shape.get("parentId")):
             return el["id"]
-    around = [el for el in frames if _inside(shape, el)]
+    # A frame that lists its members takes no one else
+    around = [el for el in frames if _inside(shape, el) and not (el.get("children") or el.get("members"))]
     if not around:
         return None
     return min(around, key=lambda el: el.get("width", 0) * el.get("height", 0))["id"]

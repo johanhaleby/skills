@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run with: python3 -m unittest test_story2egn -v"""
 import functools
+import itertools
 import json
 import re
 import tempfile
@@ -122,6 +123,19 @@ def model(spec):
     return nodes, edges, notes, groups
 
 
+def framed_story(actors, groups, steps=None):
+    """A story in which each actor sends the next a work object, with the given frames."""
+    steps = steps or [(a, f"Form {i}", "Document", b) for i, (a, b) in enumerate(zip(actors, actors[1:]), 1)]
+    sentences = []
+    for n, (src, obj, icon, dst) in enumerate(steps, 1):
+        sentence = {"n": n, "from": src, "verb": "sends", "object": {"name": obj, "icon": icon}}
+        if dst:
+            sentence.update({"prep": "to", "to": dst})
+        sentences.append(sentence)
+    return {"title": "Framed", "actors": [{"name": a, "icon": "Person"} for a in actors],
+            "sentences": sentences, "groups": groups}
+
+
 def broken(**changes):
     spec = json.loads(json.dumps(STORY))
     spec.update(changes)
@@ -193,6 +207,58 @@ class WritesWhatEgonReads(unittest.TestCase):
                         self.assertTrue(x <= nx and y <= ny and nx + nw <= x + w
                                         and ny + nh <= y + h, f"note on {n.anchor.name} is outside {name}")
                     self.assertGreaterEqual(w, len(name) * S.CHAR_W)
+
+    def test_a_frame_with_a_name_wider_than_its_members_is_cleared_with_its_title(self):
+        title = "Subdomain " + "x" * 50
+        one = framed_story(["Ann", "Bob", "Cy", "Dee"], [{"name": title, "members": ["Ann"]}])
+        two = framed_story(["Ann", "Bob", "Cy", "Dee"],
+                           [{"name": "Subdomain " + "x" * 60, "members": ["Ann", "Bob"]},
+                            {"name": "Subdomain " + "x" * 61, "members": ["Cy", "Dee"]}])
+        for label, spec in (("one frame", one), ("two frames", two)):
+            with self.subTest(story=label):
+                nodes, edges, notes, groups = model(spec)
+                rects = []
+                for name, members in groups:
+                    rects.append(S.frame_rect(members, [n for n in notes if n.anchor in members], name))
+                    x, y, w, h = rects[-1]
+                    for n in nodes.values():
+                        if n not in members:
+                            self.assertFalse(x <= n.cx <= x + w and y <= n.cy <= y + h,
+                                             f"{n.name} sits inside the frame {name}")
+                for a, b in itertools.combinations(rects, 2):
+                    self.assertFalse(S._overlap(a, b, pad=0), "two frames overlap")
+
+    def test_a_frame_whose_members_are_all_pinned_does_not_hold_a_free_frame_in_its_way(self):
+        spec = framed_story(["Ann", "Bob", "Cy", "Dee"],
+                            [{"name": "One", "members": ["Ann", "Bob"]},
+                             {"name": "Two", "members": ["Cy", "Dee"]}])
+        spec["actors"][2]["at"], spec["actors"][3]["at"] = [-1, -1], [-1, 0]
+        nodes, edges, notes, groups = model(spec)
+        rects = [S.frame_rect(members, [n for n in notes if n.anchor in members], name)
+                 for name, members in groups]
+        self.assertEqual([nodes["Cy"].pinned, nodes["Dee"].pinned], [[-1, -1], [-1, 0]])
+        self.assertFalse(S._overlap(rects[0], rects[1], pad=0))
+
+    def test_a_work_object_stepped_out_of_a_frame_does_not_land_on_another_shape(self):
+        spec = framed_story(["Ann", "Bob"], [{"name": "Frame", "members": ["Bob", "Ann"]}], steps=[
+            ("Bob", "Order0", "Document", "Ann"), ("Ann", "A long invoice name here1", "Thumb-down", "Bob"),
+            ("Bob", "Order2", "Place", None), ("Bob", "Receipt3", "Document", "Ann")])
+        nodes, edges, notes, groups = model(spec)
+        for a, b in itertools.combinations(nodes.values(), 2):
+            if (a.kind == "wo" and not a.pinned) or (b.kind == "wo" and not b.pinned):
+                self.assertFalse(S._overlap(S._footprint(a), S._footprint(b), pad=0),
+                                 f"{a.name} and {b.name} overlap")
+
+    def test_the_canvas_holds_a_frame_whose_name_is_wider_than_everything_in_it(self):
+        spec = framed_story(["Ann"], [{"name": "Subdomain " + "x" * 90, "members": ["Ann"]}],
+                            steps=[("Ann", "Form", "Document", None)])
+        nodes, edges, notes, groups = model(spec)
+        name, members = groups[0]
+        x, y, w, h = S.frame_rect(members, [n for n in notes if n.anchor in members], name)
+        svg = S.render_svg(spec, nodes, edges, notes, groups, ICONS)
+        vx, vy, vw, vh = (float(v) for v in re.search(r'<svg[^>]*viewBox="([^"]+)"', svg).group(1).split())
+        self.assertTrue(vx <= x and vy <= y and x + w <= vx + vw and y + h <= vy + vh,
+                        f"frame {(x, y, w, h)} is outside the viewBox {(vx, vy, vw, vh)}")
 
     def test_the_icon_set_travels_with_the_file(self):
         nodes, edges, notes, groups = model(STORY)

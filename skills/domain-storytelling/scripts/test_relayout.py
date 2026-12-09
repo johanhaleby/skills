@@ -315,6 +315,30 @@ class KeepsShapesInTheFramesDrawnRoundThem(unittest.TestCase):
                 with self.subTest(element=el["id"]):
                     self.assertGreaterEqual(empty["y"], box(el)[1] + box(el)[3])
 
+    def test_a_frame_holding_an_actor_with_no_name_is_laid_out_without_error(self):
+        doc = {"domain": {}, "dst": [
+            {**shape("a", "actorPerson", ""), "x": 40, "y": 40},
+            {**shape("b", "actorPerson", "Librarian"), "x": 500, "y": 40},
+            arrow("c1", "a", "b", "calls", 1),
+            {"type": R.GROUP, "name": "Desk", "id": "g", "x": 0, "y": 0, "width": 200, "height": 200}]}
+        out, untouched = R.relayout(doc)
+        x, y, w, h = box(by_id(out, "g"))
+        cx, cy = centre(by_id(out, "a"))
+        self.assertTrue(x <= cx <= x + w and y <= cy <= y + h)
+
+    def test_a_frame_that_lists_its_members_takes_no_shape_that_merely_sits_inside_it(self):
+        doc = {"domain": {}, "dst": [
+            {**shape("a", "actorPerson", "Member"), "x": 40, "y": 40},
+            {**shape("b", "actorPerson", "Librarian"), "x": 120, "y": 120},
+            arrow("c1", "a", "b", "asks", 1),
+            {"type": R.GROUP, "name": "Desk", "id": "g", "x": 0, "y": 0, "width": 300, "height": 300,
+             "children": ["a"]}]}
+        out, untouched = R.relayout(doc)
+        self.assertFalse(overlaps(box(by_id(out, "b")), box(by_id(out, "g"))))
+        cx, cy = centre(by_id(out, "a"))
+        x, y, w, h = box(by_id(out, "g"))
+        self.assertTrue(x <= cx <= x + w and y <= cy <= y + h)
+
     def test_everything_but_geometry_is_unchanged_and_the_layout_is_stable(self):
         self.assertEqual(self.untouched, [])
         for before, after in zip(self.doc["dst"], self.out["dst"]):
