@@ -265,6 +265,23 @@ def _below_the_story(empty, nodes, notes, geometry):
         x += el.get("width", 0) + S.FRAME_GAP * 2
 
 
+GEOMETRY = ("x", "y", "width", "height", "waypoints")
+
+
+def geometry_patch(before, after):
+    """Each element whose geometry moved, keyed by its id, with only the fields that changed."""
+    old = {el.get("id"): el for el in before["dst"] if isinstance(el, dict)}
+    patch = {}
+    for el in after["dst"]:
+        if not isinstance(el, dict) or "type" not in el:
+            continue
+        was = old.get(el.get("id"), {})
+        moved = {k: el[k] for k in GEOMETRY if k in el and was.get(k) != el[k]}
+        if moved:
+            patch[el["id"]] = moved
+    return patch
+
+
 def dump(doc):
     """The serialisation story2egn writes, so a file it generated changes only where geometry did."""
     return json.dumps(doc, indent=1, ensure_ascii=False)
@@ -274,8 +291,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Lay out an Egon.io story again, keeping every id.")
     ap.add_argument("story", type=Path, help="an Egon v3 .egn file")
     ap.add_argument("--out", type=Path, default=None, help="write here instead of to stdout")
+    ap.add_argument("--patch", action="store_true",
+                    help="print only the changed geometry, as JSON keyed by element id")
     args = ap.parse_args(argv)
     try:
+        # samefile also catches a hard link or a name in another case on a case-blind disk
+        if args.patch and args.out and args.out.exists() and args.out.samefile(args.story):
+            print(f"error: {args.story.name}: --patch would replace the story with its patch, "
+                  "so write the patch somewhere else", file=sys.stderr)
+            return 1
         doc = json.loads(args.story.read_text(encoding="utf-8"))
         out, untouched = relayout(doc)
     except (OSError, ValueError, KeyError) as exc:
@@ -284,7 +308,7 @@ def main(argv=None):
     for eid in untouched:
         print(f"warning: {args.story.name}: left {eid} where it was, the layout does not place it",
               file=sys.stderr)
-    text = dump(out)
+    text = json.dumps(geometry_patch(doc, out), indent=1, ensure_ascii=False) if args.patch else dump(out)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     else:
