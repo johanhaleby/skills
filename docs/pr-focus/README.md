@@ -59,6 +59,10 @@ It also needs the [Impeccable](https://github.com/pbakaus/impeccable) skill, whi
 
 then open `/plugin`, choose Discover and install Impeccable. Its README lists other ways to install it.
 
+### Check your setup
+
+Ask Claude Code for `pr-focus doctor`. It checks `python3` 3.9 or later, `git`, `jq`, `gh` and its login, and the Impeccable skill. For each missing piece it says what it is for and gives the command that installs it. `node` and the optional read button are reported as optional. The check exits with 1 when something required is missing, so you can also run `python3 scripts/doctor.py` from the skill's folder.
+
 ## Use it
 
 From a checkout of the repository, ask Claude Code for a review guide of a pull request:
