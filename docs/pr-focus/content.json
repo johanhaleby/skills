@@ -1,0 +1,1393 @@
+{
+  "title": "Occurrent PR 1560: Startup writes and event delivery",
+  "architecture": {
+    "style": "unstructured"
+  },
+  "executive_summary": {
+    "heading": "Startup writes and event delivery",
+    "paragraphs": [
+      "Occurrent’s Spring Boot starters now refuse writes through the application service until synchronous event handlers have registered. A write made earlier could be stored before those handlers were available to receive it. Asynchronous subscriptions and replays begin after registration, so a replay that writes events can reach the synchronous handlers.",
+      "Applications that write from a bean’s initialization method may fail to start. Move those writes to an ApplicationRunner or an ApplicationReadyEvent listener. A synchronous handler that Spring discovers after writes are enabled can also fail bean creation.",
+      "For subscriptions that start live, the MongoDB starters can capture the event store position when the store bean is created. That lets a subscription begin after handler discovery and still receive direct appends made during startup. Check the fallback cases in ADR 172, where a live subscription starts at the position current when it subscribes."
+    ]
+  },
+  "stories": [],
+  "reading": [
+    "f0172howthespringbootstartersfindandstartannotatedhandlersmd",
+    "upgradingto0350md",
+    "startpositionsupport",
+    "occurrentblockingannotationbeanpostprocessor",
+    "startupwriteadmission",
+    "startupsubscribes",
+    "startupgap",
+    "startupwritegate2",
+    "genericapplicationservice",
+    "synchronoussubscriptionmodel",
+    "occurrentreactiveannotationbeanpostprocessor",
+    "startupwritegate",
+    "genericapplicationservice2",
+    "synchronoussubscriptionmodel2",
+    "synchronouseventdispatcher",
+    "genericdcbapplicationservice",
+    "writerefusedexception",
+    "eventsaswritten",
+    "reactivesynchronouseventdispatcher",
+    "genericdcbapplicationservice2",
+    "projection",
+    "snapshot",
+    "synchronoussubscription",
+    "backgroundstartup",
+    "projectionannotationregistrar",
+    "sagaannotationregistrar",
+    "snapshotannotationregistrar",
+    "subscriptionannotationregistrar",
+    "onsubscriptionsnotdisabledcondition",
+    "subscriptionmode",
+    "handlerscan",
+    "latefactorylivestarts",
+    "latelivestarts",
+    "livestartcheckpoints",
+    "positionorderedeventstores",
+    "projectionannotationregistrar2",
+    "startpositionsupport2",
+    "subscriptionannotationregistrar2",
+    "occurrentreactivemongoautoconfiguration",
+    "occurrentmongoautoconfiguration",
+    "manualstartsubscriptionmodel",
+    "registeringsubscribable",
+    "startpositionpin",
+    "synchronoushandlerstestswitch",
+    "registeringsubscribable2",
+    "startpositionpin2",
+    "synchronoushandlerstestswitch2",
+    "occurrentsubscriptionsextension",
+    "occurrentsubscriptionsextension2"
+  ],
+  "read_first": [
+    "f0172howthespringbootstartersfindandstartannotatedhandlersmd",
+    "upgradingto0350md"
+  ],
+  "skim": {
+    "items": [
+      "Read ADR 172 for startup behaviour. The changes to ADRs 59 and 85 point to that decision.",
+      "The changelog repeats the upgrade cases covered in the migration guide."
+    ]
+  },
+  "skipped": [
+    {
+      "path": "framework/spring-boot-autoconfigure/blocking/pom.xml",
+      "reason": "Maven dependencies for the changed modules and their tests."
+    },
+    {
+      "path": "framework/spring-boot-autoconfigure/common/pom.xml",
+      "reason": "Maven dependencies for the changed modules and their tests."
+    },
+    {
+      "path": "framework/spring-boot-autoconfigure/reactor/pom.xml",
+      "reason": "Maven dependencies for the changed modules and their tests."
+    },
+    {
+      "path": "framework/spring-boot-starter-mongodb/pom.xml",
+      "reason": "Maven dependencies for the changed modules and their tests."
+    },
+    {
+      "path": "subscription/synchronous/blocking/pom.xml",
+      "reason": "Maven dependencies for the changed modules and their tests."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "agentsmd",
+      "path": "AGENTS.md",
+      "summary": "The design rules define which events a handler is expected to receive.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Scope of synchronous delivery",
+          "text": "Read the added rule alongside the synchronous handler annotations. It describes which events fall outside the contract.",
+          "code": {
+            "section": "Design intentions"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false,
+      "skim": true
+    },
+    {
+      "id": "synchronouseventdispatcher",
+      "path": "application/service/blocking/src/main/java/org/occurrent/application/service/blocking/SynchronousEventDispatcher.java",
+      "summary": "The blocking dispatcher checks whether a write can start and supplies a check for the events it will append.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Dispatcher contract",
+          "text": "Follow the write check from a custom dispatcher to its subscription model.",
+          "code": {
+            "around": "WriteCheck\\ beforeWrite\\(\\);",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "genericdcbapplicationservice",
+      "path": "application/service/blocking/src/main/java/org/occurrent/application/service/blocking/dcb/GenericDcbApplicationService.java",
+      "summary": "The blocking DCB service acquires the write check before loading events for the decision.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Write and side effect",
+          "text": "Follow the write check through append, dispatch and cleanup. The caller's side effect runs after cleanup.",
+          "code": {
+            "around": "SynchronousEventDispatcher\\.WriteCheck\\ writeCheck\\ =",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "genericapplicationservice",
+      "path": "application/service/blocking/src/main/java/org/occurrent/application/service/blocking/generic/GenericApplicationService.java",
+      "summary": "The blocking stream service checks an append against the events with their assigned stream metadata.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Stream versions in matching",
+          "text": "Compare the stream version passed to the check with the version passed to the event store.",
+          "code": {
+            "around": "writeCheck\\.check\\(EventsAsWritten\\.inStream",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "writerefusedexception",
+      "path": "application/service/common/src/main/java/org/occurrent/application/service/WriteRefusedException.java",
+      "summary": "The exception reports refusal during startup or when a synchronous subscription cannot receive the write.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Startup error message",
+          "text": "Check the initialisation hooks named in the message against the upgrade guide.",
+          "code": {
+            "around": "public\\ static\\ WriteRefusedException\\ beforeStartupCompleted",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "eventsaswritten",
+      "path": "application/service/common/src/main/java/org/occurrent/application/service/internal/EventsAsWritten.java",
+      "summary": "This helper adds the stream ID and the version each event will receive on append.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "First appended version",
+          "text": "Check the version assigned to the first event and the increment for the rest.",
+          "code": {
+            "block": "public\\ static\\ List<CloudEvent>\\ inStream"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "reactivesynchronouseventdispatcher",
+      "path": "application/service/reactor/src/main/java/org/occurrent/application/service/reactor/ReactiveSynchronousEventDispatcher.java",
+      "summary": "The reactive dispatcher supplies a per-subscription write check.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Non-blocking write check",
+          "text": "Read the contract for dispatchers that wrap a synchronous subscription model.",
+          "code": {
+            "around": "WriteCheck\\ beforeWrite\\(\\);",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "genericdcbapplicationservice2",
+      "path": "application/service/reactor/src/main/java/org/occurrent/application/service/reactor/dcb/GenericDcbApplicationService.java",
+      "summary": "The reactive DCB service acquires the write check when the returned publisher is subscribed.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Write-check lifetime",
+          "text": "Trace synchronous dispatch, cleanup and the caller's side effect in that order.",
+          "code": {
+            "around": "return\\ Mono\\.using\\(",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "genericapplicationservice2",
+      "path": "application/service/reactor/src/main/java/org/occurrent/application/service/reactor/generic/GenericApplicationService.java",
+      "summary": "The reactive stream service acquires a write check on each subscription to the returned publisher.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Admission on subscription",
+          "text": "Check that a publisher created during startup still takes the gate's state when subscribed.",
+          "code": {
+            "around": "return\\ Mono\\.using\\(",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "changelogmd",
+      "path": "changelog.md",
+      "summary": "The release notes list the startup, subscription and dispatcher changes that affect upgrades.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Upgrade cases",
+          "text": "Compare the new refusal cases with the upgrade guide.",
+          "code": {
+            "section": "Breaking changes"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false,
+      "skim": true
+    },
+    {
+      "id": "f0059projectionannotationmd",
+      "path": "doc/architecture/decisions/0059-projection-annotation.md",
+      "summary": "ADR 59 defines the projection annotation and links to the revised synchronous delivery scope.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Synchronous projection scope",
+          "text": "Read the status before relying on the older decision for a synchronous projection.",
+          "code": {
+            "section": "Status"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false,
+      "skim": true
+    },
+    {
+      "id": "f0085everysubscriptionmodelcanbestoppedmd",
+      "path": "doc/architecture/decisions/0085-every-subscription-model-can-be-stopped.md",
+      "summary": "ADR 85 describes stopping subscription models and links to the updated startup contract.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Stopped model at startup",
+          "text": "Follow the status link for the behaviour of the synchronous model during Spring Boot startup.",
+          "code": {
+            "section": "Status"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false,
+      "skim": true
+    },
+    {
+      "id": "f0172howthespringbootstartersfindandstartannotatedhandlersmd",
+      "path": "doc/architecture/decisions/0172-how-the-spring-boot-starters-find-and-start-annotated-handlers.md",
+      "summary": "ADR 172 sets out how the starters discover handlers, choose live start positions and admit writes.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Order of startup work",
+          "text": "Check when synchronous registrations finish, when writes are admitted and when asynchronous starts run.",
+          "code": {
+            "section": "3. A write through the application service waits for the synchronous handlers"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "upgradingto0350md",
+      "path": "doc/migration/upgrading-to-0.35.0.md",
+      "summary": "The upgrade guide shows how to move startup writes and adapt a custom dispatcher.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Startup write migration",
+          "text": "Follow the example that moves a write from bean initialisation to an application runner.",
+          "code": {
+            "section": "A write through the application service is refused while the application starts"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "projection",
+      "path": "framework/annotations/src/main/java/org/occurrent/annotation/Projection.java",
+      "summary": "The annotation documents which events a synchronous projection sees and how to wait for an asynchronous projection.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Read-your-writes scope",
+          "text": "Check the settings the documentation gives for waiting on stored events.",
+          "code": {
+            "around": "waitUntilApplied",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "snapshot",
+      "path": "framework/annotations/src/main/java/org/occurrent/annotation/Snapshot.java",
+      "summary": "The annotation documents the events available to synchronous snapshots.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Delivery scope",
+          "text": "Check the distinctions between local service writes, direct appends and earlier events.",
+          "code": {
+            "around": "directly",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "synchronoussubscription",
+      "path": "framework/annotations/src/main/java/org/occurrent/annotation/SynchronousSubscription.java",
+      "summary": "The annotation documents the scope of synchronous subscriptions.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Delivery scope",
+          "text": "Check that the public contract names where events come from and when delivery begins.",
+          "code": {
+            "around": "directly",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "backgroundstartup",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/main/java/org/occurrent/springboot/blocking/BackgroundStartup.java",
+      "summary": "This helper passes asynchronous starts into the startup queue and applies the configured startup mode when they run.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Queued background start",
+          "text": "Check where the background startup option is applied relative to the queue.",
+          "code": {
+            "block": "static\\ void\\ subscribe\\(StartupSubscribes"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "occurrentblockingannotationbeanpostprocessor",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/main/java/org/occurrent/springboot/blocking/OccurrentBlockingAnnotationBeanPostProcessor.java",
+      "summary": "The blocking post-processor discovers annotated handlers and coordinates registration and startup writes.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Registration drain",
+          "text": "Follow the startup thread as it drains beans built on other threads before opening write admission.",
+          "code": {
+            "around": "while\\ \\(!writeAdmission\\.openIfNothingLeft",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": true
+    },
+    {
+      "id": "projectionannotationregistrar",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/main/java/org/occurrent/springboot/blocking/ProjectionAnnotationRegistrar.java",
+      "summary": "The blocking registrar wires annotated projections to their subscription models.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Projection start timing",
+          "text": "Trace the asynchronous projection start into the startup queue.",
+          "code": {
+            "around": "BackgroundStartup\\.subscribe\\(startupSubscribes",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "sagaannotationregistrar",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/main/java/org/occurrent/springboot/blocking/SagaAnnotationRegistrar.java",
+      "summary": "The blocking registrar wires the annotated saga, its subscription and its deadlines.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Saga start timing",
+          "text": "Check that the saga's start runs through the same queue as other asynchronous handlers.",
+          "code": {
+            "around": "BackgroundStartup\\.subscribe\\(startupSubscribes",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "snapshotannotationregistrar",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/main/java/org/occurrent/springboot/blocking/SnapshotAnnotationRegistrar.java",
+      "summary": "The blocking registrar registers annotated snapshot handlers.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Snapshot start timing",
+          "text": "Follow the asynchronous snapshot subscription into the startup queue.",
+          "code": {
+            "around": "BackgroundStartup\\.subscribe\\(startupSubscribes",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startpositionsupport",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/main/java/org/occurrent/springboot/blocking/StartPositionSupport.java",
+      "summary": "The blocking starter saves the store's live position and uses it when an annotated subscription starts.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Live start selection",
+          "text": "Compare the position captured at context creation with the position captured for a late subscription.",
+          "code": {
+            "block": "private\\ @Nullable\\ Checkpoint\\ startBoundaryFor"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": true
+    },
+    {
+      "id": "subscriptionannotationregistrar",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/main/java/org/occurrent/springboot/blocking/SubscriptionAnnotationRegistrar.java",
+      "summary": "The blocking registrar builds subscription calls for annotated handlers.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Deferred subscriptions",
+          "text": "Check which subscription call goes through the asynchronous startup queue.",
+          "code": {
+            "around": "BackgroundStartup\\.subscribe\\(startupSubscribes",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "onsubscriptionsnotdisabledcondition",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/OnSubscriptionsNotDisabledCondition.java",
+      "summary": "The condition controls Spring bean creation based on the configured subscription mode.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Disabled mode",
+          "text": "Check which mode bypasses starter subscription configuration.",
+          "code": {
+            "around": "SubscriptionMode",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "subscriptionmode",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/SubscriptionMode.java",
+      "summary": "The enum describes how automatic, manual and disabled subscription modes affect the models.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Manual mode contract",
+          "text": "Read which model stays running for synchronous handlers in manual mode.",
+          "code": {
+            "around": "MANUAL",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "handlerscan",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/internal/HandlerScan.java",
+      "summary": "The scan identifies synchronous methods for the startup post-processors.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Handler classification",
+          "text": "Check the annotation and mode checks for subscriptions, projections and snapshots.",
+          "code": {
+            "block": "public\\ static\\ boolean\\ isSynchronousHandler"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "latefactorylivestarts",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/internal/LateFactoryLiveStarts.java",
+      "summary": "This helper tracks the live positions captured for late factory beans and matches products to their factories.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Prototype factory matching",
+          "text": "Check which pending factory a product claims on its thread.",
+          "code": {
+            "block": "public\\ @Nullable\\ String\\ claimPrototypeFactory"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "latelivestarts",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/internal/LateLiveStarts.java",
+      "summary": "This helper tracks a live position per bean instance using weak identity keys.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Lifetime of a saved position",
+          "text": "Check how a collected bean's entry is removed and how lookups distinguish two instances of one class.",
+          "code": {
+            "block": "public\\ synchronized\\ void\\ put"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "livestartcheckpoints",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/internal/LiveStartCheckpoints.java",
+      "summary": "This interface converts a live position from the event store into a checkpoint.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Store-specific conversion",
+          "text": "Check the contract for a store that returns no position.",
+          "code": {
+            "around": "checkpointOf\\(String\\ liveStart\\)",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startupgap",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/internal/StartupGap.java",
+      "summary": "The starter post-processors expose their write and registration state through this interface.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Two starters in one context",
+          "text": "Check when the last post-processor starts the work both queued.",
+          "code": {
+            "block": "static\\ void\\ startHeldBackOnceEveryGapAdmitsWrites"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startupsubscribes",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/internal/StartupSubscribes.java",
+      "summary": "This queue holds asynchronous subscription starts during discovery and drains them in registration order.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Startup queue drain",
+          "text": "Check the order of queued starts and what happens to later submissions.",
+          "code": {
+            "block": "public\\ void\\ start\\(\\)"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": true
+    },
+    {
+      "id": "startupwriteadmission",
+      "path": "framework/spring-boot-autoconfigure/common/src/main/java/org/occurrent/springboot/common/internal/StartupWriteAdmission.java",
+      "summary": "The admission check tracks concurrent handler registrations and controls when startup writes can begin.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Opening write admission",
+          "text": "Check that the gate waits for registrations already in progress and rechecks the drain before admitting writes.",
+          "code": {
+            "block": "public\\ boolean\\ openIfNothingLeft"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": true
+    },
+    {
+      "id": "occurrentreactiveannotationbeanpostprocessor",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/main/java/org/occurrent/springboot/reactor/OccurrentReactiveAnnotationBeanPostProcessor.java",
+      "summary": "The Reactor post-processor discovers annotated handlers and coordinates registration and the start of replay.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Registration drain",
+          "text": "Trace the registration drain and the hand-off that starts deferred subscriptions.",
+          "code": {
+            "around": "while\\ \\(!writeAdmission\\.openIfNothingLeft",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "positionorderedeventstores",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/main/java/org/occurrent/springboot/reactor/PositionOrderedEventStores.java",
+      "summary": "This helper looks up the name of the candidate Reactor event store.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Event store bean lookup",
+          "text": "Check what happens when Spring resolves a candidate and when it finds none.",
+          "code": {
+            "block": "public\\ static\\ @Nullable\\ String\\ findName"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "projectionannotationregistrar2",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/main/java/org/occurrent/springboot/reactor/ProjectionAnnotationRegistrar.java",
+      "summary": "The Reactor registrar wires annotated projections and schedules asynchronous startup work.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Deferred projection startup",
+          "text": "Check the callback that starts a reactive projection after discovery.",
+          "code": {
+            "around": "startupSubscribes\\.run\\(\\(\\)\\ \\->",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startpositionsupport2",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/main/java/org/occurrent/springboot/reactor/StartPositionSupport.java",
+      "summary": "The Reactor starter captures live boundaries and applies them when a subscription starts.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Checkpoint selection",
+          "text": "Check when the captured position becomes the first durable checkpoint.",
+          "code": {
+            "block": "private\\ void\\ pinAsFirstCheckpoint"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "subscriptionannotationregistrar2",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/main/java/org/occurrent/springboot/reactor/SubscriptionAnnotationRegistrar.java",
+      "summary": "The Reactor registrar distinguishes immediate synchronous registrations from deferred subscription calls.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Synchronous registration",
+          "text": "Follow the synchronous flag to the branch that chooses how to subscribe.",
+          "code": {
+            "around": "boolean\\ startIsFixed,\\ boolean\\ synchronous",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "occurrentreactivemongoautoconfiguration",
+      "path": "framework/spring-boot-starter-mongodb-reactive/src/main/java/org/occurrent/springboot/mongo/reactor/OccurrentReactiveMongoAutoConfiguration.java",
+      "summary": "The Reactor MongoDB starter wires the synchronous model and wraps application service dispatchers with the startup gate.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Reactive starter wiring",
+          "text": "Check where the startup gate wraps the dispatcher.",
+          "code": {
+            "around": "StartupWriteGate\\.refusingWritesUntilStarted",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startupwritegate",
+      "path": "framework/spring-boot-starter-mongodb-reactive/src/main/java/org/occurrent/springboot/mongo/reactor/StartupWriteGate.java",
+      "summary": "This Reactor dispatcher wrapper checks each startup post-processor before delegating the write check.",
+      "why": {
+        "source": "adr",
+        "path": "doc/architecture/decisions/0172-how-the-spring-boot-starters-find-and-start-annotated-handlers.md",
+        "quote": "Until then the starters refuse every write through the application service, from any thread."
+      },
+      "looks": [
+        {
+          "title": "Refusal before append",
+          "text": "Follow the refusal and the successful delegation paths.",
+          "code": {
+            "block": "public\\ WriteCheck\\ beforeWrite\\(\\)"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "occurrentmongoautoconfiguration",
+      "path": "framework/spring-boot-starter-mongodb/src/main/java/org/occurrent/springboot/mongo/blocking/OccurrentMongoAutoConfiguration.java",
+      "summary": "The blocking MongoDB starter wires the synchronous model and wraps application service dispatchers with the startup gate.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Blocking starter wiring",
+          "text": "Check where the startup gate wraps the dispatcher.",
+          "code": {
+            "around": "StartupWriteGate\\.refusingWritesUntilStarted",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startupwritegate2",
+      "path": "framework/spring-boot-starter-mongodb/src/main/java/org/occurrent/springboot/mongo/blocking/StartupWriteGate.java",
+      "summary": "This blocking dispatcher wrapper refuses writes while a startup post-processor is still registering handlers.",
+      "why": {
+        "source": "adr",
+        "path": "doc/architecture/decisions/0172-how-the-spring-boot-starters-find-and-start-annotated-handlers.md",
+        "quote": "Until then the starters refuse every write through the application service, from any thread."
+      },
+      "looks": [
+        {
+          "title": "Refusal before append",
+          "text": "Check that a refusal happens before the wrapped dispatcher admits the write.",
+          "code": {
+            "block": "public\\ WriteCheck\\ beforeWrite\\(\\)"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "manualstartsubscriptionmodel",
+      "path": "subscription/api/blocking/src/main/java/org/occurrent/subscription/api/blocking/ManualStartSubscriptionModel.java",
+      "summary": "The manual-start model holds subscriptions pending and pins their initial checkpoint when it starts them.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Conditional first checkpoint",
+          "text": "Check the storage call used for a manual start.",
+          "code": {
+            "around": "StartPositionPin\\.pin\\(",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "registeringsubscribable",
+      "path": "subscription/api/blocking/src/main/java/org/occurrent/subscription/api/blocking/RegisteringSubscribable.java",
+      "summary": "The blocking subscription model base tracks writes that were admitted before a pause or stop.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Write windows",
+          "text": "Check when a write receives a close callback and what the callback releases.",
+          "code": {
+            "block": "protected\\ final\\ @Nullable\\ Runnable\\ openWriteWindow"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startpositionpin",
+      "path": "subscription/api/blocking/src/main/java/org/occurrent/subscription/api/blocking/internal/StartPositionPin.java",
+      "summary": "This blocking helper pins live positions or checks the checkpoint storage's result.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Conditional checkpoint write",
+          "text": "Read the condition and the follow-up check after the first checkpoint write.",
+          "code": {
+            "block": "private\\ static\\ void\\ pinIfAbsent"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "synchronoushandlerstestswitch",
+      "path": "subscription/api/blocking/src/main/java/org/occurrent/subscription/api/blocking/internal/SynchronousHandlersTestSwitch.java",
+      "summary": "This blocking interface exposes the switch the JUnit extension uses to write with subscriptions stopped.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "JUnit write policy",
+          "text": "Check which caller opts into dropping deliveries to stopped handlers.",
+          "code": {
+            "around": "void\\ dropEventsWhileStopped",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "registeringsubscribable2",
+      "path": "subscription/api/reactor/src/main/java/org/occurrent/subscription/api/reactor/RegisteringSubscribable.java",
+      "summary": "The Reactor subscription model base tracks admitted writes and whether event routing is in progress.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Pausing during dispatch",
+          "text": "Check when routing is counted and when the count is released.",
+          "code": {
+            "block": "protected\\ final\\ Mono<Void>\\ routeWrittenEvents"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "startpositionpin2",
+      "path": "subscription/api/reactor/src/main/java/org/occurrent/subscription/api/reactor/internal/StartPositionPin.java",
+      "summary": "This Reactor helper stores or validates the initial checkpoint for a captured live position.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "First checkpoint contract",
+          "text": "Trace the conditional write and the storage capability fallback.",
+          "code": {
+            "block": "public\\ static\\ Mono<Void>\\ pin"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "synchronoushandlerstestswitch2",
+      "path": "subscription/api/reactor/src/main/java/org/occurrent/subscription/api/reactor/internal/SynchronousHandlersTestSwitch.java",
+      "summary": "This Reactor interface exposes the switch the JUnit extension uses when it stops handlers during a test.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "JUnit write policy",
+          "text": "Check that the switch is set on the model used by the test.",
+          "code": {
+            "around": "void\\ dropEventsWhileStopped",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "synchronoussubscriptionmodel",
+      "path": "subscription/synchronous/blocking/src/main/java/org/occurrent/subscription/synchronous/blocking/SynchronousSubscriptionModel.java",
+      "summary": "The blocking synchronous model checks its state and matches new events against paused subscriptions before append.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Stopped and paused subscriptions",
+          "text": "Compare the refusal before reading events with the event filter check before append.",
+          "code": {
+            "block": "public\\ WriteCheck\\ beforeWrite\\(\\)"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "synchronoussubscriptionmodel2",
+      "path": "subscription/synchronous/reactor/src/main/java/org/occurrent/subscription/synchronous/reactor/SynchronousSubscriptionModel.java",
+      "summary": "The Reactor synchronous model supplies the refusal and event check for a reactive append.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Stopped and paused subscriptions",
+          "text": "Check where the model refuses a write and where it matches events for a paused handler.",
+          "code": {
+            "block": "public\\ WriteCheck\\ beforeWrite\\(\\)"
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "occurrentsubscriptionsextension",
+      "path": "testing/junit-jupiter-blocking/src/main/java/org/occurrent/testing/junit/blocking/OccurrentSubscriptionsExtension.java",
+      "summary": "The blocking JUnit extension lets tests keep writing while subscriptions they do not name are stopped.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Test model switch",
+          "text": "Check which supplied models receive the test switch.",
+          "code": {
+            "around": "synchronousHandlers\\.dropEventsWhileStopped\\(\\);",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    },
+    {
+      "id": "occurrentsubscriptionsextension2",
+      "path": "testing/junit-jupiter-reactor/src/main/java/org/occurrent/testing/junit/reactor/OccurrentSubscriptionsExtension.java",
+      "summary": "The Reactor JUnit extension lets tests keep writing while subscriptions they do not name are stopped.",
+      "why": {
+        "no_choice": "Describes the code or directs the reader to a check."
+      },
+      "looks": [
+        {
+          "title": "Test model switch",
+          "text": "Check the model type the extension looks for before applying the switch.",
+          "code": {
+            "around": "synchronousHandlers\\.dropEventsWhileStopped\\(\\);",
+            "before": 2,
+            "after": 7
+          },
+          "why": {
+            "no_choice": "Describes the code or directs the reader to a check."
+          }
+        }
+      ],
+      "important": false
+    }
+  ],
+  "tests": [
+    {
+      "id": "t1",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/test/java/org/occurrent/springboot/reactor/DualStackStartupReplayTest.java",
+      "lines": [
+        77,
+        85
+      ],
+      "title": "Replay across both Spring Boot starters",
+      "text": "The test boots both starters and checks that a replay write reaches the other starter's handler. Four mocks stand in for subscription collaborators, including the replay itself. Compare this with a MongoDB replay test when reviewing the live subscription path.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    },
+    {
+      "id": "t2",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/test/java/org/occurrent/springboot/reactor/DualStackLateSynchronousHandlerTest.java",
+      "lines": [
+        79,
+        94
+      ],
+      "title": "Late handler across both Spring Boot starters",
+      "text": "The context checks which gate is open and whether a late handler receives a write. The four subscription mocks supply the registrations. A MongoDB test with both starters would also exercise the real subscription wiring.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    },
+    {
+      "id": "t3",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/test/java/org/occurrent/springboot/blocking/SubscriptionAnnotationRegistrarTest.java",
+      "lines": [
+        134,
+        146
+      ],
+      "title": "Blocking registration before startup completes",
+      "text": "The assertion checks two calls to mocked subscriptions on either side of opening the queue. Read the MongoDB startup replay tests for what this means for an event delivered during replay.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    },
+    {
+      "id": "t4",
+      "path": "framework/spring-boot-autoconfigure/reactor/src/test/java/org/occurrent/springboot/reactor/SubscriptionAnnotationRegistrarTest.java",
+      "lines": [
+        147,
+        162
+      ],
+      "title": "Reactor registration through the startup queue",
+      "text": "The test supplies the queue callback itself and checks calls to mocked subscription models. The dual-stack replay test also exercises where the post-processor supplies this callback.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    },
+    {
+      "id": "t5",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/test/java/org/occurrent/springboot/blocking/SagaAnnotationRegistrarTest.java",
+      "lines": [
+        72,
+        88
+      ],
+      "title": "Saga registration with a stubbed subscription",
+      "text": "The registrar test supplies a mocked Subscribable and inspects the saga registry. SagaTimerStartsAfterDiscoveryMongoTest covers the separate question of when the registered saga actually starts.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    },
+    {
+      "id": "t6",
+      "path": "framework/spring-boot-autoconfigure/blocking/src/test/java/org/occurrent/springboot/blocking/NowStartResumeBehaviorStartAtTest.java",
+      "lines": [
+        100,
+        107
+      ],
+      "title": "Start position through subscription wrappers",
+      "text": "The test checks the resolved start position using stubbed subscription and checkpoint collaborators. A startup replay test with MongoDB also checks which events that position delivers.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    },
+    {
+      "id": "t7",
+      "path": "framework/spring-boot-starter-mongodb/src/test/java/org/occurrent/springboot/mongo/blocking/CatchupReadsRequirementWiringTest.java",
+      "lines": [
+        84,
+        101
+      ],
+      "title": "Missing catch-up read scope",
+      "text": "The test uses mocked event store queries to trigger the missing scope error. The successful startup case also uses a stubbed scope. Read the real MongoDB replay tests for evidence that the store can supply a usable scope.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    },
+    {
+      "id": "t8",
+      "path": "framework/spring-boot-starter-mongodb-reactive/src/test/java/org/occurrent/springboot/mongo/reactor/OccurrentReactiveMongoAutoConfigurationWiringTest.java",
+      "lines": [
+        163,
+        179
+      ],
+      "title": "Reactor catch-up read scope",
+      "text": "The test supplies a mocked event store and scope to check the startup error and the stubbed success case. A MongoDB replay test exercises the real scope and its live position.",
+      "convention": {
+        "path": "AGENTS.md",
+        "line": 191
+      }
+    }
+  ],
+  "page_title": "Occurrent PR 1560",
+  "stories_skipped": "The PR changes when a library registers handlers and accepts writes during startup."
+}

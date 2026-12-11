@@ -31,7 +31,17 @@ To use the other skills in Codex or another agent, copy or symlink their folders
 
 The `domain-storytelling` and `egn-to-text` scripts need Python 3 and nothing outside the standard library. `event-model` also needs [PyYAML](https://pypi.org/project/PyYAML/), and `jsonschema` for its export, so run `pip install pyyaml jsonschema`. `executive-summary` has no scripts.
 
-`pr-focus` works in Claude Code only. It needs `python3`, `node`, `git`, `gh` and `jq`, plus the `impeccable` skill for the verify step.
+## pr-focus
+
+`pr-focus` turns a pull request into a review guide. This example uses [Occurrent PR 1560](https://github.com/johanhaleby/occurrent/pull/1560).
+
+[![Hovering over StartupWriteAdmission on the map and opening its drawer](docs/pr-focus/map-and-drawer.gif)](docs/pr-focus/map-and-drawer.gif)
+
+[![Opening the code excerpt and its callers from the Look closely at card](docs/pr-focus/look-closely.gif)](docs/pr-focus/look-closely.gif)
+
+[![Reading the test notes for startup replay, subscription registration and catch-up reads](docs/pr-focus/tests.gif)](docs/pr-focus/tests.gif)
+
+`pr-focus` works in Claude Code only. It publishes the guide as a Claude artifact and sends review notes back to Claude. It needs `python3`, `node`, `git`, `gh` and `jq`, plus the `impeccable` skill to verify the page.
 
 ## Running the tests
 
