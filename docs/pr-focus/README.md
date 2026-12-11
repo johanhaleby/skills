@@ -51,7 +51,13 @@ It needs these on your `PATH`:
 - `gh`, authenticated with `gh auth login`
 - `jq`
 
-It also needs the `impeccable` skill, which checks the finished page.
+It also needs the [Impeccable](https://github.com/pbakaus/impeccable) skill, which checks the finished page. Install it in Claude Code with
+
+```
+/plugin marketplace add pbakaus/impeccable
+```
+
+then open `/plugin`, choose Discover and install Impeccable. Its README lists other ways to install it.
 
 ## Use it
 
