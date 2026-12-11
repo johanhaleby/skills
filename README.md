@@ -35,13 +35,7 @@ The `domain-storytelling` and `egn-to-text` scripts need Python 3 and nothing ou
 
 `pr-focus` turns a pull request into an interactive review guide. It maps the changed files into architecture layers with what each uses, points out what to look at closely and why, lists the tests to read and shows the domain stories the change touches. A reviewer sees where to start and what matters, and loses less time in the diff.
 
-Setup and details are in the [pr-focus docs](docs/pr-focus/README.md). This example uses [Occurrent PR 1560](https://github.com/johanhaleby/occurrent/pull/1560).
-
-[![Hovering over StartupWriteAdmission on the map and opening its drawer](docs/pr-focus/map-and-drawer.gif)](docs/pr-focus/map-and-drawer.gif)
-
-[![Opening the code excerpt and its callers from the Look closely at card](docs/pr-focus/look-closely.gif)](docs/pr-focus/look-closely.gif)
-
-[![Reading the test notes for startup replay, subscription registration and catch-up reads](docs/pr-focus/tests.gif)](docs/pr-focus/tests.gif)
+The [pr-focus docs](docs/pr-focus/README.md) show it reviewing a real pull request, and cover setup and use.
 
 `pr-focus` works in Claude Code only. It publishes the guide as a Claude artifact and sends review notes back to Claude. It needs `python3`, `node`, `git`, `gh` and `jq`, plus the `impeccable` skill to verify the page.
 
