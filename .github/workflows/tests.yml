@@ -36,3 +36,8 @@ jobs:
           python3 skills/event-model/scripts/test_from_story.py
           python3 skills/event-model/scripts/test_export.py
           python3 skills/event-model/scripts/test_render.py
+      - name: pr-focus
+        run: |
+          for test in skills/pr-focus/scripts/test_*.py; do
+            python3 "$test" || exit 1
+          done
