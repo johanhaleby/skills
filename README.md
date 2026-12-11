@@ -33,7 +33,9 @@ The `domain-storytelling` and `egn-to-text` scripts need Python 3 and nothing ou
 
 ## pr-focus
 
-`pr-focus` turns a pull request into a review guide. This example uses [Occurrent PR 1560](https://github.com/johanhaleby/occurrent/pull/1560).
+`pr-focus` turns a pull request into an interactive review guide. It maps the changed files into architecture layers with what each uses, points out what to look at closely and why, lists the tests to read and shows the domain stories the change touches. A reviewer sees where to start and what matters, and loses less time in the diff.
+
+Setup and details are in the [pr-focus docs](docs/pr-focus/README.md). This example uses [Occurrent PR 1560](https://github.com/johanhaleby/occurrent/pull/1560).
 
 [![Hovering over StartupWriteAdmission on the map and opening its drawer](docs/pr-focus/map-and-drawer.gif)](docs/pr-focus/map-and-drawer.gif)
 
