@@ -1,0 +1,63 @@
+{
+ "title": "Reading map for the cancel-order change",
+ "page_title": "Cancel order map",
+ "architecture": {"style": "layered", "source": {"unwritten": true}},
+ "executive_summary": {
+  "heading": "A customer can cancel an order",
+  "paragraphs": [
+   "The shop gets a cancel button that sends a delete request for the order.",
+   "The order is read before anything changes, so cancelling an order that does not exist changes nothing."
+  ]
+ },
+ "stories": [],
+ "stories_skipped": "Cancelling is one request with no other actor, so there is no process to draw.",
+ "read_first": [],
+ "reading": ["service", "controller"],
+ "skim": {"items": ["`Order` and `OrderRepository` only carry the id and look it up."]},
+ "skipped": [
+  {"path": "src/main/java/com/acme/shop/repository/OrderRepository.java", "reason": "a one-line lookup the service uses"},
+  {"path": "src/main/java/com/acme/shop/model/Order.java", "reason": "holds the id and nothing else"}
+ ],
+ "nodes": [
+  {
+   "id": "service",
+   "path": "src/main/java/com/acme/shop/service/OrderService.java",
+   "important": true,
+   "tag": "rules",
+   "summary": "Cancels an order, reading it before anything changes.",
+   "why": {"source": "kdoc", "path": "src/main/java/com/acme/shop/service/OrderService.java",
+           "quote": "Reads the order before anything changes, so a missing id fails with nothing to undo."},
+   "looks": [
+    {
+     "title": "Read before change",
+     "text": "`cancelOrder` looks the order up first, so a wrong id fails before anything is written.",
+     "why": {"source": "commit", "sha": "1a2b3c4d5",
+             "quote": "Look the order up first so a wrong id leaves nothing half cancelled."},
+     "code": {"block": "public Order cancelOrder"},
+     "callers": "cancelOrder"
+    }
+   ]
+  },
+  {
+   "id": "controller",
+   "path": "src/main/java/com/acme/shop/controller/OrderController.java",
+   "summary": "Exposes the cancellation as a delete request on the order.",
+   "why": {"source": "pr-body", "quote": "The shop cancels with DELETE /orders/{id}, like every other removal in its API.",
+           "text": "the shop's API removes everything with a delete request"},
+   "looks": [
+    {
+     "title": "The endpoint",
+     "text": "`delete` returns the cancelled order instead of an empty answer.",
+     "why": {"unwritten": true, "about": "returning the order from a delete request"},
+     "code": {"block": "public Order delete"}
+    },
+    {
+     "title": "Wiring",
+     "text": "The service comes in through the constructor.",
+     "why": {"no_choice": "It describes the wiring."},
+     "code": {"lines": [7, 11]}
+    }
+   ]
+  }
+ ]
+}

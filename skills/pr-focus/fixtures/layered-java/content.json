@@ -1,0 +1,119 @@
+{
+ "title": "Reading map for the layered fixture",
+ "architecture": {
+  "style": "layered",
+  "source": {
+   "unwritten": true
+  }
+ },
+ "executive_summary": {
+  "heading": "Cancelling an order",
+  "paragraphs": [
+   "A customer can cancel an order from the shop.",
+   "A missing order is refused before anything changes."
+  ]
+ },
+ "stories": [],
+ "stories_skipped": "The fixture models no business process.",
+ "read_first": [],
+ "reading": [
+  "service",
+  "controller"
+ ],
+ "skim": {
+  "items": [
+   "`Order` and `OrderRepository` only carry data and a lookup."
+  ]
+ },
+ "skipped": [],
+ "nodes": [
+  {
+   "id": "service",
+   "path": "src/main/java/com/acme/shop/service/OrderService.java",
+   "important": true,
+   "summary": "Cancels an order by reading it first.",
+   "why": {
+    "source": "kdoc",
+    "path": "src/main/java/com/acme/shop/service/OrderService.java",
+    "quote": "Reads the order before anything changes, so a missing id fails with nothing to undo."
+   },
+   "looks": [
+    {
+     "title": "Cancel order",
+     "text": "The order is read first.",
+     "why": {
+      "source": "kdoc",
+      "path": "src/main/java/com/acme/shop/service/OrderService.java",
+      "quote": "Reads the order before anything changes, so a missing id fails with nothing to undo."
+     },
+     "code": {
+      "block": "public Order cancelOrder"
+     },
+     "callers": "cancelOrder"
+    }
+   ]
+  },
+  {
+   "id": "controller",
+   "path": "src/main/java/com/acme/shop/controller/OrderController.java",
+   "summary": "Exposes the cancellation as a delete request.",
+   "why": {
+    "no_choice": "The summary only describes the endpoint."
+   },
+   "looks": [
+    {
+     "title": "The endpoint",
+     "text": "Delete calls the service.",
+     "why": {
+      "no_choice": "It describes the call."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "repository",
+   "path": "src/main/java/com/acme/shop/repository/OrderRepository.java",
+   "skim": true,
+   "summary": "Looks an order up by id.",
+   "why": {
+    "no_choice": "The summary only describes the lookup."
+   },
+   "looks": [
+    {
+     "title": "Lookup",
+     "text": "Finds by id.",
+     "why": {
+      "no_choice": "It describes the lookup."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "model",
+   "path": "src/main/java/com/acme/shop/model/Order.java",
+   "skim": true,
+   "summary": "Holds the order id.",
+   "why": {
+    "no_choice": "The summary only describes the class."
+   },
+   "looks": [
+    {
+     "title": "Fields",
+     "text": "Holds an id.",
+     "why": {
+      "no_choice": "It describes the class."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  }
+ ]
+}

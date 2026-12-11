@@ -1,0 +1,1 @@
+ALTER TABLE loan ALTER COLUMN code TYPE varchar(50);

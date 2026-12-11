@@ -1,0 +1,1 @@
+ALTER TABLE loan MODIFY fee DECIMAL(8,2);

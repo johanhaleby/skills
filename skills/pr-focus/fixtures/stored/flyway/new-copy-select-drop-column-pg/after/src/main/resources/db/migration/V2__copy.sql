@@ -1,0 +1,2 @@
+CREATE TABLE loan_new AS SELECT * FROM loan;
+ALTER TABLE loan_new DROP COLUMN id;

@@ -1,0 +1,10 @@
+# DROP TABLE loan;
+-- DROP TABLE member;
+/* DELETE FROM loan; */
+DELIMITER //
+CREATE TRIGGER loan_touch BEFORE UPDATE ON loan
+FOR EACH ROW BEGIN
+    DELETE FROM member;
+    SET NEW.note = 'x';
+END //
+DELIMITER ;

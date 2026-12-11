@@ -1,0 +1,3 @@
+CREATE TABLE loan (
+    id BIGINT NOT NULL
+);

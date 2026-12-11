@@ -1,0 +1,2 @@
+ALTER TABLE loan ADD COLUMN isbn VARCHAR(20) UNIQUE,
+    ADD COLUMN owner_id BIGINT REFERENCES member (id);

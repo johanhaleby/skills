@@ -1,0 +1,1 @@
+ALTER TABLE loan RENAME COLUMN note TO remark;

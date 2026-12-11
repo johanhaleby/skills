@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS member (id int);
+ALTER TABLE member DROP COLUMN email;

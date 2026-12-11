@@ -1,0 +1,1 @@
+ALTER TABLE shelf ADD PRIMARY KEY (id);

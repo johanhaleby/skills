@@ -1,0 +1,2 @@
+[libraries]
+mongo = { module = "org.springframework.boot:spring-boot-starter-data-mongodb" }

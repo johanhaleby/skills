@@ -1,0 +1,114 @@
+{
+ "title": "Reading map for the shell fixture",
+ "architecture": {
+  "style": "unstructured"
+ },
+ "executive_summary": {
+  "heading": "Deploying a release",
+  "paragraphs": [
+   "A release is published from the command line.",
+   "An order can be cancelled."
+  ]
+ },
+ "stories": [],
+ "stories_skipped": "The fixture models no business process.",
+ "read_first": [],
+ "reading": [
+  "deploy",
+  "release",
+  "orders",
+  "gradlew"
+ ],
+ "skim": {
+  "items": [
+   "`gradlew` only starts the wrapper."
+  ]
+ },
+ "skipped": [],
+ "nodes": [
+  {
+   "id": "deploy",
+   "path": "bin/deploy.sh",
+   "summary": "Publishes a release and prints its name.",
+   "why": {
+    "source": "comment",
+    "path": "bin/deploy.sh",
+    "quote": "Publishes before announcing, so a failed upload is never announced."
+   },
+   "looks": [
+    {
+     "title": "The code",
+     "text": "Shows the file.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "block": "^deploy\\(\\)"
+     }
+    }
+   ],
+   "important": true
+  },
+  {
+   "id": "release",
+   "path": "bin/lib/release.sh",
+   "summary": "Prints the release it publishes.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The code",
+     "text": "Shows the file.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "block": "^publish_release"
+     },
+     "callers": "publish_release"
+    }
+   ]
+  },
+  {
+   "id": "orders",
+   "path": "src/shop/orders.clj",
+   "summary": "Marks an order as cancelled.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The code",
+     "text": "Shows the file.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "gradlew",
+   "path": "gradlew",
+   "summary": "Starts the Gradle wrapper.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The code",
+     "text": "Shows the file.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS shelf;
+CREATE TABLE shelf (id INT);

@@ -1,0 +1,10 @@
+{
+  // Paths the app imports by, with a comment and a trailing comma as tsc allows.
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@lib/*": ["src/lib/*"],
+    },
+  },
+  "include": ["src/**/*"]
+}

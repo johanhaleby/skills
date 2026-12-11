@@ -1,0 +1,1 @@
+ALTER TABLE loan ALTER COLUMN fee TYPE numeric(8,2);

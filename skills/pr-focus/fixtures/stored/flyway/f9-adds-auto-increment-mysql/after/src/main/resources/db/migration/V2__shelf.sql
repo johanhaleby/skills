@@ -1,0 +1,1 @@
+CREATE TABLE shelf (id BIGINT NOT NULL, PRIMARY KEY (id));

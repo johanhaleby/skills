@@ -1,0 +1,167 @@
+{
+ "title": "Reading map for the TypeScript fixture",
+ "architecture": {
+  "style": "unstructured"
+ },
+ "executive_summary": {
+  "heading": "Cancelling an order",
+  "paragraphs": [
+   "An order can be cancelled from the command line.",
+   "A missing order is refused before anything changes."
+  ]
+ },
+ "stories": [],
+ "stories_skipped": "The fixture models no business process.",
+ "read_first": [],
+ "reading": [
+  "orders",
+  "cli"
+ ],
+ "skim": {
+  "items": [
+   "The `lib` files and the view only carry a lookup and a printout."
+  ]
+ },
+ "skipped": [
+  {
+   "path": "package.json",
+   "reason": "project settings"
+  },
+  {
+   "path": "tsconfig.json",
+   "reason": "project settings"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "orders",
+   "path": "src/orders/orders.ts",
+   "summary": "Cancels an order by reading it first.",
+   "why": {
+    "source": "kdoc",
+    "path": "src/orders/orders.ts",
+    "quote": "Reads the order before anything changes, so a missing id fails with nothing to undo."
+   },
+   "looks": [
+    {
+     "title": "Cancel order",
+     "text": "A new record is saved in place of the stored one.",
+     "why": {
+      "source": "comment",
+      "path": "src/orders/orders.ts",
+      "quote": "the stored order stays untouched, so a failed save leaves it as it was"
+     },
+     "code": {
+      "block": "function cancelOrder"
+     },
+     "callers": "cancelOrder"
+    }
+   ],
+   "important": true
+  },
+  {
+   "id": "cli",
+   "path": "src/cli.mjs",
+   "summary": "Cancels an order from the command line.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "store",
+   "path": "src/lib/store.ts",
+   "skim": true,
+   "summary": "Part of cancelling an order.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "format",
+   "path": "src/lib/format.mjs",
+   "skim": true,
+   "summary": "Part of cancelling an order.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "index",
+   "path": "src/lib/index.ts",
+   "skim": true,
+   "summary": "Part of cancelling an order.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "view",
+   "path": "src/ui/OrderView.tsx",
+   "skim": true,
+   "summary": "Part of cancelling an order.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  }
+ ]
+}

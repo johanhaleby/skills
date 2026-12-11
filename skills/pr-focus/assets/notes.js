@@ -1,0 +1,491 @@
+// Line notes: a reviewer picks lines in a code excerpt, writes what should change, collects several notes and sends them as one batch.
+// page.js draws each excerpt as numbered rows and announces it with `prf:excerpt`. The page works without any of the capabilities below.
+(() => {
+  const D = JSON.parse(document.getElementById('route-data').textContent);
+  const N = D.notes || {};
+  const MAX_NOTE = 1000, MAX_MSG = 3600; // characters in one note; bytes in one message, under the 4 KiB a comment may hold
+  const KEY = `pr-focus-notes:${N.head || ''}`;
+  const enc = new TextEncoder();
+  const bytes = s => enc.encode(s).length;
+  const clean = s => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
+  const lines = (a, b) => a === b ? `line ${a}` : `lines ${a} to ${b}`;
+  const base = p => p.split('/').pop();
+  const icon = n => D.icon[n] || '';
+
+  let notes = [], seq = 0;
+  try { notes = JSON.parse(localStorage.getItem(KEY) || '[]').filter(n => n && n.path && n.body); } catch (_) {}
+  seq = notes.reduce((m, n) => Math.max(m, n.id), 0);
+  const persist = () => { try { notes.length ? localStorage.setItem(KEY, JSON.stringify(notes)) : localStorage.removeItem(KEY); } catch (_) {} };
+
+  // sel: the picked lines of one excerpt. from is where the pick started, to is where it ends, either may be the lower one.
+  let sel = null, draft = '', editing = null, drag = null, noClick = false;
+  const range = s => [Math.min(s.from, s.to), Math.max(s.from, s.to)];
+  const info = ex => ({path: ex.dataset.path, start: +ex.dataset.start, lang: ex.dataset.lang, end: +ex.dataset.start + ex.querySelectorAll('.ln[data-l]').length - 1});
+  const row = (ex, l) => ex.querySelector(`.ln[data-l="${l}"]`);
+
+  // ---- drawing the notes into an excerpt
+  function paint(ex) {
+    if (!ex || !ex.isConnected) return;
+    ex.querySelectorAll('.nc').forEach(e => e.remove());
+    rereport();
+    const i = info(ex), [sa, sb] = sel && sel.ex === ex ? range(sel) : [0, -1];
+    const own = notes.filter(n => n.path === i.path && n.a >= i.start && n.b <= i.end);
+    for (const r of ex.querySelectorAll('.ln[data-l]')) {
+      const l = +r.dataset.l, b = r.querySelector('.gl');
+      r.classList.toggle('sel', l >= sa && l <= sb);
+      r.classList.toggle('noted', own.some(n => l >= n.a && l <= n.b));
+      b.setAttribute('aria-pressed', l >= sa && l <= sb);
+    }
+    for (const n of own) {
+      if (editing === n.id && sel && sel.ex === ex) continue;
+      row(ex, n.b).after(savedCard(n));
+    }
+    // A composer opened mid-drag would push the next line out from under the pointer
+    if (sel && sel.ex === ex && !drag) {
+      const c = composer(ex);
+      row(ex, sb).after(c);
+      if (sel.fresh) { sel.fresh = false; c.querySelector('textarea').focus(); }
+    }
+  }
+  function savedCard(n) {
+    const c = el('div', 'nc saved');
+    c.setAttribute('role', 'group'); c.setAttribute('aria-label', `Your note on ${lines(n.a, n.b)}`);
+    c.append(el('p', 'nh', `<b>Note on ${lines(n.a, n.b)}</b>`));
+    const body = el('p', 'nb'); body.textContent = n.body; c.append(body);
+    const act = el('div', 'na');
+    const edit = el('button', 'ghost', 'Edit'), del = el('button', 'ghost', 'Delete');
+    edit.type = del.type = 'button';
+    edit.setAttribute('aria-label', `Edit the note on ${lines(n.a, n.b)}`); del.setAttribute('aria-label', `Delete the note on ${lines(n.a, n.b)}`);
+    edit.onclick = () => startEdit(n.id); del.onclick = () => removeNote(n.id);
+    act.append(edit, del); c.append(act);
+    return c;
+  }
+  function composer(ex) {
+    const [a, b] = range(sel), i = info(ex);
+    const c = el('div', 'nc compose');
+    c.setAttribute('role', 'group'); c.setAttribute('aria-label', `Note on ${lines(a, b)} of ${base(i.path)}`);
+    c.append(el('p', 'nh', `<b>${editing ? 'Edit the note on' : 'Note on'} ${lines(a, b)}</b><span class="hint">${matchMedia('(pointer: coarse)').matches ? 'Tap another line number to extend the range.' : 'Shift-click another line number to extend the range.'}</span>`));
+    const ta = el('textarea');
+    ta.rows = 3; ta.maxLength = MAX_NOTE; ta.value = draft;
+    ta.placeholder = 'What should change here, and why?';
+    ta.setAttribute('aria-label', `Your note on ${lines(a, b)}`);
+    const act = el('div', 'na');
+    const cancel = el('button', 'ghost', 'Cancel'), save = el('button', 'prim', editing ? 'Save note' : 'Add note');
+    cancel.type = save.type = 'button';
+    save.disabled = !ta.value.trim();
+    ta.oninput = () => { draft = ta.value; save.disabled = !ta.value.trim(); };
+    ta.onkeydown = ev => {
+      if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && ta.value.trim()) { ev.preventDefault(); save.click(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel.click(); }
+    };
+    cancel.onclick = () => closeComposer(true);
+    save.onclick = () => saveNote(ex, a, b, ta.value.trim());
+    act.append(cancel, save); c.append(ta, act);
+    return c;
+  }
+
+  // ---- choosing lines
+  function choose(ex, line, extend) {
+    const prev = sel && sel.ex;
+    if (extend && sel && sel.ex === ex) sel.to = line;
+    else { if (!extend || !sel) editing = null; sel = {ex, from: line, to: line}; }
+    sel.fresh = true;
+    if (prev && prev !== ex) paint(prev);
+    paint(ex);
+  }
+  function closeComposer(refocus) {
+    if (!sel) return;
+    const ex = sel.ex, l = sel.to;
+    sel = null; draft = ''; editing = null;
+    paint(ex);
+    if (refocus) focusLine(ex, l);
+  }
+  function focusLine(ex, l) {
+    const btn = ex.querySelector(`.gl[data-l="${l}"]`);
+    if (!btn) return;
+    ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1);
+    btn.tabIndex = 0; btn.focus();
+  }
+  function startEdit(id) {
+    const n = notes.find(x => x.id === id);
+    const ex = [...document.querySelectorAll('.ex[data-path]')].find(e => { const i = info(e); return i.path === n.path && n.a >= i.start && n.b <= i.end; });
+    if (!ex) return;
+    const prev = sel && sel.ex;
+    editing = id; draft = n.body;
+    sel = {ex, from: n.a, to: n.b, fresh: true};
+    if (prev && prev !== ex) paint(prev);
+    paint(ex);
+  }
+  function saveNote(ex, a, b, body) {
+    const i = info(ex);
+    if (editing) {
+      const n = notes.find(x => x.id === editing);
+      Object.assign(n, {a, b, body, quote: quote(ex, i, a, b)});
+    } else {
+      notes.push({id: ++seq, node: (document.querySelector('.node[aria-expanded=true]') || {dataset: {}}).dataset.id || location.hash.slice(1), path: i.path, lang: i.lang, a, b, body, quote: quote(ex, i, a, b)});
+    }
+    sel = null; draft = ''; editing = null;
+    persist(); paint(ex); updateTray();
+    status('');
+  }
+  const quote = (ex, i, a, b) => [...ex.querySelectorAll('.ln[data-l]')].filter(r => +r.dataset.l >= a && +r.dataset.l <= b).map(r => r.querySelector('.cl').textContent);
+  function removeNote(id) {
+    const n = notes.find(x => x.id === id);
+    notes = notes.filter(x => x.id !== id);
+    persist(); updateTray();
+    document.querySelectorAll('.ex[data-path]').forEach(paint);
+    status(`Deleted the note on ${lines(n.a, n.b)} of ${base(n.path)}.`);
+  }
+
+  document.addEventListener('prf:excerpt', ev => {
+    const ex = ev.detail;
+    paint(ex);
+    if (ex.id && ex.id.startsWith('ex-') && !ex.previousElementSibling?.classList.contains('exhint')) {
+      ex.before(el('p', 'exhint', 'Click a line number to add a note for Claude. Shift-click or drag to take more lines.'));
+    }
+  });
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('.ex .gl');
+    if (!b || !b.dataset.l) return;
+    if (noClick) { noClick = false; return; }
+    const ex = b.closest('.ex');
+    // Enter on a number inside the range that Shift with the arrows picked keeps that range and moves into its note
+    if (ev.detail === 0 && sel && sel.ex === ex) { const [a, z] = range(sel); if (+b.dataset.l >= a && +b.dataset.l <= z) { sel.fresh = true; paint(ex); return; } }
+    const touch = ev.pointerType === 'touch' || ev.pointerType === 'pen';
+    choose(ex, +b.dataset.l, ev.shiftKey || (touch && sel && sel.ex === ex && !draft.trim() && !editing));
+  });
+  // Dragging over the numbers picks a range with a mouse. A touch screen scrolls instead, so it extends with a second tap.
+  document.addEventListener('pointerdown', ev => {
+    const b = ev.target.closest('.ex .gl');
+    if (b && b.dataset.l && ev.pointerType === 'mouse' && ev.button === 0 && !ev.shiftKey) drag = {ex: b.closest('.ex'), from: +b.dataset.l, to: +b.dataset.l};
+  });
+  document.addEventListener('pointerover', ev => {
+    const b = drag && ev.target.closest('.ex .gl');
+    if (!b || !b.dataset.l || b.closest('.ex') !== drag.ex || +b.dataset.l === drag.to) return;
+    drag.to = +b.dataset.l;
+    const prev = sel && sel.ex;
+    sel = {ex: drag.ex, from: drag.from, to: drag.to};
+    if (prev && prev !== drag.ex) paint(prev);
+    paint(drag.ex);
+  });
+  document.addEventListener('pointerup', () => {
+    const done = drag;
+    drag = null;
+    if (done && done.from !== done.to) { sel.fresh = true; noClick = true; paint(done.ex); setTimeout(() => { noClick = false; }, 0); }
+  });
+  // One tab stop per excerpt, and the arrow keys move along the numbers. Shift with an arrow picks lines.
+  document.addEventListener('keydown', ev => {
+    const b = ev.target.closest && ev.target.closest('.ex .gl');
+    if (!b || !b.dataset.l) return;
+    const ex = b.closest('.ex'), i = info(ex), l = +b.dataset.l;
+    const to = {ArrowDown: l + 1, ArrowUp: l - 1, Home: i.start, End: i.end, PageDown: l + 10, PageUp: l - 10}[ev.key];
+    if (to === undefined) return;
+    ev.preventDefault();
+    const t = Math.max(i.start, Math.min(i.end, to));
+    if (ev.shiftKey) { if (!sel || sel.ex !== ex) sel = {ex, from: l, to: l}; sel.to = t; sel.fresh = false; paint(ex); }
+    focusLine(ex, t);
+  });
+
+  // ---- the tray
+  const tray = el('section', 'tray');
+  tray.id = 'tray'; tray.hidden = true; tray.setAttribute('aria-label', 'Line notes');
+  tray.innerHTML = `<div class="tr-bar"><button type="button" class="tr-count" aria-expanded="false" aria-controls="tr-body"><span class="cnt"></span><span class="lbl"></span>${icon('prev')}</button>
+      <button type="button" class="prim tr-send"></button></div>
+    <div class="tr-body" id="tr-body" hidden><ol class="tr-list"></ol>
+      <p class="tr-status" role="status"></p>
+      <textarea class="tr-prompt" readonly hidden aria-label="The notes as a prompt, to copy"></textarea>
+      <div class="tr-act"><button type="button" class="ghost tr-copy">Copy as prompt</button><button type="button" class="ghost tr-post" hidden>Post as comments</button></div></div>`;
+  document.body.append(tray);
+  const $ = s => tray.querySelector(s);
+  let mode = 'copy', busy = false, comments = null, forbidden = false;
+  // ca: the custom anchors the viewer's claude.ai grants, null without them. batch: how far one send got, kept while a later click finishes it.
+  let ca = null, caTried = false, threadList = [], batch = null, partial = false; // partial: false, or 'send' or 'post' while that kind of batch is half done
+  const SENT = `pr-focus-sent:${N.head || ''}`;
+  let sent = [];
+  try { sent = JSON.parse(localStorage.getItem(SENT) || '[]').filter(s => s && s.path && s.a && s.b); } catch (_) {}
+  const persistSent = () => { try { localStorage.setItem(SENT, JSON.stringify(sent)); } catch (_) {} };
+
+  const plural = n => `${n} ${n === 1 ? 'note' : 'notes'}`;
+  const comm = n => `${n} ${n === 1 ? 'comment' : 'comments'}`;
+  const sendLabel = () => ({send: partial === 'send' ? `Send the remaining ${notes.length}` : `Send ${plural(notes.length)} to Claude`, post: partial === 'post' ? `Post the remaining ${notes.length}` : `Post ${comm(notes.length)}`, copy: `Copy ${plural(notes.length)} as a prompt`}[mode]);
+  let fade = 0;
+  function status(t) {
+    $('.tr-status').textContent = t;
+    clearTimeout(fade);
+    if (t) expand(true);
+    // With no note left to send, the answer to the last send stays for a few seconds and then the tray goes
+    if (t && !notes.length) fade = setTimeout(() => { $('.tr-status').textContent = ''; updateTray(); }, 8000);
+  }
+  function expand(open) { const b = $('.tr-count'); b.setAttribute('aria-expanded', open); $('#tr-body').hidden = !open; }
+  function updateTray() {
+    tray.hidden = !notes.length && !$('.tr-status').textContent;
+    document.body.classList.toggle('has-notes', notes.length > 0);
+    $('.cnt').textContent = notes.length;
+    $('.lbl').textContent = notes.length === 1 ? 'note' : 'notes';
+    const s = $('.tr-send');
+    s.textContent = sendLabel(); s.disabled = !notes.length || busy;
+    $('.tr-bar').hidden = !notes.length;
+    $('.tr-copy').hidden = mode === 'copy'; $('.tr-copy').disabled = !notes.length;
+    const post = $('.tr-post');
+    post.hidden = mode !== 'send'; post.disabled = !notes.length || busy;
+    post.textContent = partial === 'post' ? `Post the remaining ${notes.length}` : 'Post as comments';
+    $('.tr-act').hidden = $('.tr-copy').hidden && post.hidden;
+    const list = $('.tr-list');
+    list.replaceChildren(...notes.map(n => {
+      const li = el('li');
+      const a = el('a', 'tr-go'); a.href = `#${n.node}`;
+      a.textContent = `${base(n.path)}, ${lines(n.a, n.b)}`; a.title = n.path;
+      const p = el('p'); p.textContent = n.body;
+      const act = el('div', 'na');
+      const e = el('button', 'ghost', 'Edit'), d = el('button', 'ghost', 'Delete');
+      e.type = d.type = 'button';
+      e.setAttribute('aria-label', `Edit the note on ${lines(n.a, n.b)} of ${base(n.path)}`); d.setAttribute('aria-label', `Delete the note on ${lines(n.a, n.b)} of ${base(n.path)}`);
+      e.onclick = () => startEdit(n.id); d.onclick = () => removeNote(n.id);
+      act.append(e, d); li.append(a, p, act);
+      return li;
+    }));
+    if (!notes.length) { $('.tr-prompt').hidden = true; if (!$('.tr-status').textContent) expand(false); }
+  }
+  $('.tr-count').onclick = () => { const open = $('.tr-count').getAttribute('aria-expanded') !== 'true'; expand(open); if (open) probe(); };
+  tray.addEventListener('keydown', ev => { if (ev.key === 'Escape') { expand(false); $('.tr-count').focus(); } });
+
+  // ---- what goes to Claude
+  const where = () => N.number ? `PR ${N.number}${N.title ? ` "${N.title}"` : ''} at head ${N.head.slice(0, 9)}` : `head ${N.head.slice(0, 9)}`;
+  const fence = n => `\`\`\`${n.lang === 'plaintext' ? '' : n.lang || ''}`;
+  function entry(n, k, maxQuote) {
+    const q = n.quote.slice(0, maxQuote).map(l => clean(l.length > 160 ? l.slice(0, 160) + ' ...' : l));
+    if (n.quote.length > maxQuote) q.push('...');
+    return `${k ? `${k}. ` : ''}${n.path}, ${lines(n.a, n.b)}\n${fence(n)}\n${q.join('\n')}\n\`\`\`\nNote: ${clean(n.body)}`;
+  }
+  // A note that is too long for its budget loses quote lines, then its tail.
+  function fit(n, k, budget) {
+    for (const q of [8, 3, 1]) { const e = entry(n, k, q); if (bytes(e) <= budget) return e; }
+    let e = entry(n, k, 1);
+    while (bytes(e) > budget) e = e.slice(0, -50);
+    return e;
+  }
+  // Notes in as few messages as stay under MAX_MSG bytes, for the prompt to copy.
+  function messages(list, intro) {
+    const parts = [];
+    let cur = [], size = 0, k = 0;
+    const head = (i, of) => `${intro}${of > 1 ? ` (part ${i} of ${of})` : ''}`;
+    for (const n of list) {
+      const e = fit(n, ++k, MAX_MSG - 400 - bytes(intro));
+      if (cur.length && size + bytes(e) > MAX_MSG - 400 - bytes(intro)) { parts.push(cur); cur = []; size = 0; }
+      cur.push({n, e}); size += bytes(e) + 2;
+    }
+    if (cur.length) parts.push(cur);
+    let at = 0;
+    return parts.map((p, i) => ({ids: p.map(x => x.n.id), text: `${head(i + 1, parts.length)}\n\n${p.map(x => x.e.replace(/^\d+\./, `${++at}.`)).join('\n\n')}`}));
+  }
+  const RULES = 'A question gets an answer. A change request, such as "change this to XYZ", gets made in the repository: on the PR\'s branch while the PR is open, or on a new branch from the default branch once it is merged, with the module\'s tests run, and the answer names the commit and what changed. A question that implies a change gets an answer and a proposed change, and the change is made only when the note asks for it. Pushing and opening a PR follow your own rules.';
+  const introFor = file => `Reviewer line notes on ${where()}, in the code at that head. Each note is a question or a change request. ${RULES} Work through them in order and answer each in its own reply.${file ? ` They come from the review page ${file}.` : ''}`;
+  // One note as one message: the thread it opens sits at the note's lines, so the message says which note of the batch it is.
+  const noteText = (n, k, total) => {
+    const intro = `Reviewer line note ${k} of ${total} from one batch, on ${where()}, in the code at that head. The note is a question or a change request. Answer in this thread and leave it open, since a resolved thread hides the answer from the page, and the reviewer resolves it. ${RULES}\n\n`;
+    return intro + fit(n, 0, MAX_MSG - bytes(intro));
+  };
+  const localFile = () => location.protocol === 'file:' ? decodeURIComponent(location.pathname.split('/').pop()) : '';
+
+  // The text of a comment a colleague reads: where, the note, a few quoted lines. It carries no instructions for Claude.
+  function commentText(n) {
+    const head = `${base(n.path)}, ${lines(n.a, n.b)}\n\n`;
+    const tail = q => q.length ? `\n\n${fence(n)}\n${q.join('\n')}\n\`\`\`` : '';
+    const quoted = n.quote.slice(0, 3).map(l => clean(l.length > 160 ? l.slice(0, 160) + ' ...' : l));
+    let body = clean(n.body);
+    for (const q of [quoted, []]) {
+      while (bytes(head + body + tail(q)) > MAX_MSG && body.length > 1) body = body.slice(0, -50);
+      if (bytes(head + body + tail(q)) <= MAX_MSG) return head + body + tail(q);
+    }
+    return head + body;
+  }
+  // way is 'send' (a message to Claude, which answers in the thread) or 'post' (a plain comment thread, no Claude)
+  async function viaComments(way) {
+    if (partial !== way || !batch) batch = {done: 0, total: notes.length};
+    else batch.total = batch.done + notes.length;
+    for (const n of notes.slice()) {
+      const anchor = await comments.anchorFor(await rowFor(n));
+      if (way === 'send') await comments.sendToClaude({anchor, text: noteText(n, batch.done + 1, batch.total)});
+      else await comments.create({anchor, text: commentText(n)});
+      batch.done++;
+      sent.push({path: n.path, a: n.a, b: n.b, anchor: anchor.path}); persistSent();
+      notes = notes.filter(x => x.id !== n.id);
+      persist(); updateTray(); rereport();
+    }
+    partial = false;
+  }
+  async function copyPrompt() {
+    const text = messages(notes, introFor(localFile())).map(m => m.text).join('\n\n---\n\n');
+    const box = $('.tr-prompt');
+    box.value = text;
+    try { await navigator.clipboard.writeText(text); box.hidden = true; status(`Copied ${plural(notes.length)}. Paste them into the chat with Claude.`); }
+    catch (_) { box.hidden = false; expand(true); box.focus(); box.select(); status('The browser would not copy it. The text is selected, copy it by hand.'); }
+  }
+  async function send(kind) {
+    if (busy || !notes.length) return;
+    busy = true; updateTray();
+    const count = notes.length;
+    let way = mode;
+    try {
+      await probe();
+      way = kind === 'post' && comments && !forbidden ? 'post' : mode;
+      if (way === 'send') { await viaComments('send'); status(`Sent ${plural(count)} to Claude. Each answer arrives in a thread at its lines.`); }
+      else if (way === 'post') { await viaComments('post'); status(`Posted ${comm(count)}, each at its lines.`); }
+      else await copyPrompt();
+    } catch (e) {
+      const code = e && e.code, did = way === 'post' ? 'posted' : 'sent';
+      partial = (way === 'send' || way === 'post') && !!batch && batch.done > 0 && notes.length > 0 ? way : false;
+      if (code === 'forbidden') { forbidden = true; partial = false; status('This page cannot post comments for you. Your notes are kept, copy them as a prompt instead.'); }
+      else if (partial) status(`${batch.done} of ${batch.total} ${way === 'post' ? 'comments posted' : 'notes went'}${code ? ` (${code})` : ''}. The other ${notes.length} are kept. ${code === 'rate_limited' ? 'Wait a moment, then ' : ''}${way === 'post' ? 'Post' : 'Send'} the remaining ${notes.length}.`);
+      else status(code === 'consent_required' ? `Not ${did}: allow this page to comment as you, then try again. Your notes are kept.`
+        : code === 'claude_unavailable' || code === 'unavailable' ? 'Claude\'s session cannot be reached right now. Your notes are kept, copy them as a prompt instead.'
+        : code === 'rate_limited' ? `Not ${did}: too many comments just now. Wait a moment, your notes are kept.`
+        : `Not ${did}${code ? ` (${code})` : ''}. Your notes are kept, copy them as a prompt instead.`);
+      $('.tr-copy').hidden = false;
+    }
+    busy = false; await probe();
+    document.querySelectorAll('.ex[data-path]').forEach(paint);
+  }
+  $('.tr-send').onclick = () => send();
+  $('.tr-post').onclick = () => send('post');
+  $('.tr-copy').onclick = copyPrompt;
+
+  // ---- threads at their lines
+  // A thread's anchor is the name of its lines, `path:from-to`, or the path the shell made for the row that a sent note was anchored on. That path is a place in the page, so the page keeps it with the note's file and lines and finds the lines from those.
+  const openEx = () => [...document.querySelectorAll('.ex[data-path]')].filter(e => e.isConnected && !e.hidden && e.getClientRects().length);
+  const parse = s => { const m = /^(.*):(\d+)-(\d+)$/.exec(s || ''); return m && {path: m[1], a: +m[2], b: +m[3]}; };
+  const shows = (ex, p) => { const i = info(ex); return i.path === p.path && p.a >= i.start && p.b <= i.end; };
+  function resolve(anchor) {
+    const p = parse(anchor);
+    if (p) return p;
+    const own = sent.find(s => s.anchor === anchor);
+    if (own) return own;
+    // Notes sent before the anchor was kept have only their lines, so the row they sit on today stands in
+    for (const s of sent) if (!s.anchor) for (const ex of openEx()) {
+      const r = shows(ex, s) && row(ex, s.a);
+      if (r && ca.domAnchor(r)[0] === anchor) return s;
+    }
+    return null;
+  }
+  function pinAt(p) {
+    for (const ex of openEx()) {
+      const r = shows(ex, p) && row(ex, p.b);
+      if (!r) continue;
+      const q = r.getBoundingClientRect();
+      return {x: q.right + scrollX - 8, y: q.top + scrollY + q.height / 2};
+    }
+    return null;
+  }
+  // The shell's paths for every row on screen, for threads another viewer started: they sit at the row their note's first line was anchored on.
+  function rowPaths() {
+    const m = new Map();
+    for (const ex of openEx()) for (const r of ex.querySelectorAll('.ln[data-l]')) { const l = +r.dataset.l, a = ca.domAnchor(r)[0]; if (!m.has(a)) m.set(a, {path: info(ex).path, a: l, b: l}); }
+    return m;
+  }
+  function report() {
+    if (!ca) return;
+    const map = {};
+    let rows = null;
+    for (const t of threadList) {
+      let p = resolve(t.anchor);
+      if (!p) { rows = rows || rowPaths(); p = rows.get(t.anchor) || null; }
+      map[t.id] = p && pinAt(p);
+    }
+    try { ca.placed(map); } catch (_) {}
+  }
+  let queued = 0;
+  function rereport() { if (ca && !queued) queued = requestAnimationFrame(() => { queued = 0; report(); }); }
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+  // Opens the class whose excerpt shows these lines, and the excerpt, so a row exists to anchor on or scroll to.
+  async function showExcerpt(p) {
+    let hit = null;
+    for (const [id, node] of Object.entries(D.nodes)) node.look.forEach((l, k) => { if (!hit && l.code && l.code.path === p.path && p.a >= l.code.start && p.b <= l.code.end) hit = {id, k}; });
+    let whole = false;
+    if (!hit) {
+      // Lines of the whole file outside every excerpt: open a card of that file and its expander
+      for (const [id, node] of Object.entries(D.nodes)) node.look.forEach((l, k) => { if (!hit && l.code && l.code.path === p.path && D.files && D.files[p.path] && p.b <= D.files[p.path].n) hit = {id, k}; });
+      whole = !!hit;
+    }
+    if (!hit) return null;
+    const node = document.querySelector(`.node[data-id="${hit.id}"]`);
+    if (node) node.click(); else { history.pushState(null, '', `#${hit.id}`); window.dispatchEvent(new PopStateEvent('popstate')); }
+    await frame();
+    const btn = document.querySelector(`#drawer .show[data-k="${hit.k}"]`);
+    if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+    await frame();
+    if (whole && !openEx().some(e => shows(e, p))) {
+      const x = document.querySelector(`#drawer .xbtn[data-x="${hit.k}"][aria-expanded="false"]`);
+      if (x) x.click();
+      await frame();
+    }
+    return openEx().find(e => shows(e, p)) || null;
+  }
+  async function rowFor(n) {
+    const ex = openEx().find(e => shows(e, n)) || await showExcerpt(n);
+    const r = ex && row(ex, n.a);
+    if (!r) throw {code: 'no_excerpt'};
+    return r;
+  }
+  async function reveal(id) {
+    const t = threadList.find(x => x.id === id), p = t && resolve(t.anchor);
+    if (!p) return;
+    const ex = openEx().find(e => shows(e, p)) || await showExcerpt(p);
+    const r = ex && row(ex, p.a);
+    if (r) r.scrollIntoView({block: 'center'});
+  }
+  // The shell's comment mode takes no clicks from the page: a line number already picks lines, so mode only needs to drop the pins when it ends.
+  async function register() {
+    if (caTried || !comments || !comments.customAnchors) return;
+    caTried = true;
+    try {
+      ca = await comments.customAnchors({
+        mode: on => { if (!on) { threadList = []; report(); } },
+        threads: list => { threadList = list; report(); },
+        reveal: id => { reveal(id); },
+      });
+      report();
+    } catch (_) { ca = null; }
+  }
+  const drawerEl = document.getElementById('drawer');
+  if (drawerEl) {
+    new MutationObserver(rereport).observe(drawerEl, {subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-expanded']});
+    if (window.ResizeObserver) new ResizeObserver(rereport).observe(drawerEl);
+    drawerEl.addEventListener('scroll', rereport, {passive: true});
+  }
+  addEventListener('resize', rereport);
+
+  // Which delivery this view offers: a message that reaches the session (an editor), a plain comment thread (anyone who may comment), or a prompt to copy.
+  async function probe() {
+    try {
+      if (!comments && window.claude) comments = await claude.use('comments');
+    } catch (_) {}
+    register();
+    let can = 'off';
+    try { if (comments && comments.sendToClaude) can = await comments.canSendToClaude(); } catch (_) {}
+    mode = !comments || forbidden ? 'copy' : can === 'available' ? 'send' : 'post';
+    updateTray();
+  }
+
+  // ---- the author's read: one action that says the PR was read at the head this page was built from
+  const readBtn = document.getElementById('read-btn'), readOut = document.getElementById('read-status');
+  if (readBtn && N.number && N.readCommand && N.readable !== false) {
+    const stated = `I have read #${N.number} at ${N.head.slice(0, 9)}`;
+    const command = N.readCommand;
+    const say = t => { if (readOut) readOut.textContent = t; };
+    readBtn.textContent = stated; readBtn.hidden = false;
+    readBtn.onclick = async () => {
+      let can = 'off';
+      try { if (comments && comments.sendToClaude) can = await comments.canSendToClaude(); } catch (_) {}
+      if (can === 'available') {
+        try { await comments.sendToClaude({text: stated}); say('Sent to the session that published this page. It records the read at this head and answers here.'); return; } catch (_) {}
+      }
+      try { await navigator.clipboard.writeText(command); say(`Copied ${command}. Paste it into a session with Claude, which asks once before it records the read.`); }
+      catch (_) { say(`Run ${command} in a session with Claude.`); }
+    };
+  }
+
+  updateTray();
+  probe();
+  document.querySelectorAll('.ex[data-path]').forEach(paint);
+})();

@@ -1,0 +1,1 @@
+ALTER TABLE loan MODIFY code VARCHAR(300);

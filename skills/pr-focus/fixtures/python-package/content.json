@@ -1,0 +1,137 @@
+{
+ "title": "Reading map for the Python fixture",
+ "architecture": {
+  "style": "unstructured"
+ },
+ "executive_summary": {
+  "heading": "Cancelling an order",
+  "paragraphs": [
+   "An order can be cancelled from the command line.",
+   "A missing order is refused before anything changes."
+  ]
+ },
+ "stories": [],
+ "stories_skipped": "The fixture models no business process.",
+ "read_first": [],
+ "reading": [
+  "orders",
+  "cli"
+ ],
+ "skim": {
+  "items": [
+   "`store` and the two tools only carry a lookup and a printout."
+  ]
+ },
+ "skipped": [],
+ "nodes": [
+  {
+   "id": "orders",
+   "path": "shop/orders.py",
+   "important": true,
+   "summary": "Cancels an order by reading it first.",
+   "why": {
+    "source": "kdoc",
+    "path": "shop/orders.py",
+    "quote": "Reads the order before anything changes, so a missing id fails with nothing to undo."
+   },
+   "looks": [
+    {
+     "title": "Cancel order",
+     "text": "A new record is saved in place of the stored one.",
+     "why": {
+      "source": "comment",
+      "path": "shop/orders.py",
+      "quote": "the stored order stays untouched, so a failed save leaves it as it was"
+     },
+     "code": {
+      "block": "def cancel_order"
+     },
+     "callers": "cancel_order"
+    }
+   ]
+  },
+  {
+   "id": "cli",
+   "path": "shop/cli.py",
+   "summary": "Cancels an order, then runs the two tools.",
+   "why": {
+    "no_choice": "The summary only describes the command."
+   },
+   "looks": [
+    {
+     "title": "The command",
+     "text": "Calls the cancellation and the tools.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "store",
+   "path": "shop/store.py",
+   "skim": true,
+   "summary": "Looks orders up and saves them.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "refresh",
+   "path": "tools/refresh-status.py",
+   "skim": true,
+   "summary": "Formats a status line.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "publish",
+   "path": "tools/publish-report.py",
+   "skim": true,
+   "summary": "Prints that the report is published.",
+   "why": {
+    "no_choice": "The summary only describes the file."
+   },
+   "looks": [
+    {
+     "title": "The file",
+     "text": "Holds it all.",
+     "why": {
+      "no_choice": "It describes the code."
+     },
+     "code": {
+      "whole": true
+     }
+    }
+   ]
+  }
+ ]
+}

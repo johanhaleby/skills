@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS loan;
+CREATE TABLE loan (id INT);

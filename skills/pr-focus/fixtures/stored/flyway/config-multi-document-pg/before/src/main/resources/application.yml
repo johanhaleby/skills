@@ -1,0 +1,10 @@
+spring:
+  flyway:
+    out-of-order: false
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  flyway:
+    out-of-order: true
