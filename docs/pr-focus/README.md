@@ -45,11 +45,12 @@ Install it from the plugin marketplace:
 
 It needs these on your `PATH`:
 
-- `python3`
-- `node`
+- `python3` 3.9 or later
 - `git`
 - `gh`, authenticated with `gh auth login`
 - `jq`
+
+`node` is optional. Only pr-focus's own tests use it.
 
 It also needs the [Impeccable](https://github.com/pbakaus/impeccable) skill, which checks the finished page. Install it in Claude Code with
 
