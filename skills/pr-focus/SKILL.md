@@ -11,7 +11,7 @@ Run the scripts as `python3 <this skill's directory>/scripts/pr_focus.py`, below
 
 ## Doctor
 
-When asked for "pr-focus doctor", or whether pr-focus is set up, run `python3 <this skill's directory>/scripts/doctor.py` and show the user its output. It lists each missing piece with what it is for and the command that installs it. It checks `python3` 3.9 or later, `git`, `jq`, `gh` and its login, and the Impeccable skill, and it exits 1 when a required piece is missing. `node` and the page's optional read button are optional, so they show up as optional and never as missing. When a run fails because a tool or the Impeccable skill is missing, tell the user to run the doctor.
+When asked for "pr-focus doctor", or whether pr-focus is set up, run `python3 <this skill's directory>/scripts/doctor.py` and show the user its output. It lists each missing piece with what it is for and the command that installs it. It checks `python3` 3.9 or later, `git`, `jq`, `gh` and its login, and the Impeccable skill, and it exits 1 when a required piece is missing. `node` and the page's optional read button are optional, so they show up as optional and never as missing. When a run fails because a tool or the Impeccable skill is missing, tell the user to run the doctor. The verify step in step 7 finds Impeccable with `doctor.py --impeccable`, so the two always look in the same places.
 
 ## Steps
 

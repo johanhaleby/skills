@@ -39,8 +39,17 @@ At 1440 px, look at the map with nothing pointed at, then point at one small box
 ## Design gate
 
 ```bash
-~/.claude/skills/impeccable/scripts/impeccable detect DIR/page.html
+code=0; impeccable=$(python3 "<this skill's directory>/scripts/doctor.py" --impeccable) || code=$?
+if [ "$code" -eq 0 ]; then
+  "$impeccable" detect "DIR/page.html"
+elif [ "$code" -eq 3 ]; then
+  echo "design gate not run: Impeccable is not installed, run pr-focus doctor"
+else
+  echo "design gate not run: doctor.py failed with exit $code"
+fi
 ```
+
+`doctor.py --impeccable` prints where Impeccable is installed, in the skill folder or in a Claude Code plugin, which is the lookup `pr-focus doctor` uses. When it exits 3, Impeccable is not installed. Then report the design gate under the checks you could not run, with the reason "Impeccable is not installed, run pr-focus doctor", and finish the other checks.
 
 `impeccable detect` may report the fonts the page loads from Google Fonts. Anything else is fixed in the assets (`assets/page.css`, `assets/page.js`), and the build runs again. The writing gate ran in step 6 of `SKILL.md`.
 

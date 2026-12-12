@@ -2,6 +2,7 @@
 """Checks that everything pr-focus needs is installed, and says how to fix what is not.
 
     doctor.py
+    doctor.py --impeccable    prints the path of the Impeccable launcher, exit 3 when it is not installed
 
 Exits 0 when every required piece is there and 1 otherwise. The optional pr-read button is reported and never fails the check."""
 import json
@@ -28,6 +29,8 @@ TOOLS = [
     dict(name="gh", why="reads the pull request from GitHub",
          fix="brew install gh (macOS), sudo apt install gh (Debian, Ubuntu), or https://cli.github.com/"),
 ]
+# Exit status of `--impeccable` when no launcher is installed. Status 1 and 2 stay with Python, such as an uncaught exception or a missing script
+NOT_INSTALLED = 3
 GH_AUTH_FIX = "gh auth login, or gh auth refresh when the login has only expired"
 # Only pr-focus's own test suite runs node, so a missing node never blocks a review
 NODE = dict(name="node", why="runs pr-focus's own test suite, not needed to review a pull request",
@@ -59,11 +62,29 @@ def gh_authenticated(runner):
     return code == 0
 
 
+def _runnable(path):
+    return os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def _launcher_in(folder):
+    """The runnable `scripts/impeccable` below `folder`, looking at most four levels down, else None."""
+    for root, dirs, files in os.walk(folder):
+        # Depth from `folder` itself, whatever its spelling, so the count never depends on trailing separators or on `..`
+        if os.path.relpath(root, folder).count(os.sep) >= 3:
+            dirs[:] = []
+        if os.path.basename(os.path.realpath(root)) == "scripts" and "impeccable" in files and _runnable(os.path.join(root, "impeccable")):
+            return os.path.join(root, "impeccable")
+    return None
+
+
 def impeccable_found(home):
-    """Where the Impeccable skill is installed, as a skill folder or as a Claude Code plugin, else None."""
+    """The Impeccable launcher the verify step runs, from the skill folder or from a Claude Code plugin install, as
+    (launcher path, where it was found), else None. The doctor and the verify step both ask this."""
     folder = os.path.join(home, ".claude", "skills", "impeccable")
     if os.path.isfile(os.path.join(folder, "SKILL.md")):
-        return folder
+        launcher = os.path.join(folder, "scripts", "impeccable")
+        if _runnable(launcher):
+            return launcher, folder
     try:
         with open(os.path.join(home, ".claude", "plugins", "installed_plugins.json")) as fh:
             plugins = json.load(fh).get("plugins", {})
@@ -75,8 +96,10 @@ def impeccable_found(home):
                 continue
             # A record counts only while the install folder it names exists
             paths = [r.get("installPath") for r in records if isinstance(r, dict)] if isinstance(records, list) else []
-            if any(isinstance(p, str) and os.path.isdir(p) for p in paths):
-                return "plugin " + key
+            for path in paths:
+                launcher = _launcher_in(path) if isinstance(path, str) and os.path.isdir(path) else None
+                if launcher:
+                    return launcher, "plugin " + key
     return None
 
 
@@ -106,7 +129,7 @@ def check(which=shutil.which, runner=run, home=os.path.expanduser("~")):
             rows.append(("missing", "gh auth", "gh is not authenticated, " + TOOLS[-1]["why"], GH_AUTH_FIX))
     found = impeccable_found(home)
     if found:
-        rows.append(("ok", "impeccable", "found at " + found, None))
+        rows.append(("ok", "impeccable", "found at " + found[1], None))
     else:
         rows.append(("missing", "impeccable", "skill not found, it checks the finished page", IMPECCABLE_FIX))
     if os.path.exists(os.path.join(home, ".claude", "skills", "pr-read", "SKILL.md")):
@@ -116,7 +139,15 @@ def check(which=shutil.which, runner=run, home=os.path.expanduser("~")):
     return rows
 
 
-def main():
+def main(argv):
+    if argv[1:] == ["--impeccable"]:
+        # The verify step runs this to learn where its design check is, so it and the doctor cannot disagree
+        found = impeccable_found(os.path.expanduser("~"))
+        if not found:
+            print("Impeccable not found. Run pr-focus doctor.", file=sys.stderr)
+            return NOT_INSTALLED
+        print(found[0])
+        return 0
     rows = check()
     for status, label, detail, fix in rows:
         print("%-8s %-11s %s" % ({"ok": "ok", "missing": "MISSING", "optional": "optional"}[status], label, detail))
@@ -128,4 +159,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))
