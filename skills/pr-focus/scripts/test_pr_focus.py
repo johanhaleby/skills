@@ -1147,6 +1147,209 @@ class WholeFileExpander(unittest.TestCase):
         self.assertRegex(self.css, r"\.site>summary:focus\{outline:2px solid var\(--inw\);outline-offset:2px\}")
 
 
+class MapKeys(unittest.TestCase):
+    """Walking the review map from the keyboard. The source checks pin the wiring, the node runs (map_keys_harness.js) drive the real page.js against a DOM stub."""
+
+    # Two rows of boxes, a b c over d e, so sideways moves stay in a row and up and down cross to the other one
+    BOXES = [dict(id="a", x=0, y=0, w=100, h=40), dict(id="b", x=200, y=0, w=100, h=40), dict(id="c", x=400, y=0, w=100, h=40),
+             dict(id="d", x=0, y=100, w=100, h=40), dict(id="e", x=200, y=100, w=100, h=40)]
+
+    @classmethod
+    def setUpClass(cls):
+        assets = os.path.join(os.path.dirname(HERE), "assets")
+        with open(os.path.join(assets, "page.js")) as fh:
+            cls.js = fh.read()
+        with open(os.path.join(assets, "page.css")) as fh:
+            cls.css = fh.read()
+
+    def run_keys(self, steps, boxes=None):
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        r = subprocess.run(["node", os.path.join(HERE, "map_keys_harness.js")],
+                           input=json.dumps({"js": self.js, "scenario": {"boxes": boxes or self.BOXES, "steps": steps}}),
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    @staticmethod
+    def key(code, alt=False, shift=False, **more):
+        return {"key": dict(code=code, alt=alt, shift=shift, **more)}
+
+    def walk(self, code, **more):
+        return self.key(code, alt=True, shift=True, **more)
+
+    def test_the_boxes_are_buttons_so_the_browser_clicks_them_on_enter(self):
+        with open(os.path.join(HERE, "build.py")) as fh:
+            self.assertIn('<button type="button" class="{cls}" data-id="{nid}"', fh.read())
+
+    def test_every_box_declares_its_keys_and_the_map_has_one_tab_stop(self):
+        steps = self.run_keys([{"focus": "body"}])
+        keys = steps[0]["keyshortcuts"]
+        for i in "abcde":
+            self.assertEqual(keys[i], "Alt+Shift+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowUp Alt+Shift+ArrowDown ArrowRight Enter ArrowLeft")
+            self.assertIn("Alt+Shift+arrows", steps[0]["title"][i])
+        self.assertEqual(steps[0]["tabIndex"], dict(a=0, b=-1, c=-1, d=-1, e=-1))
+
+    def test_the_first_press_focuses_the_first_box_whatever_the_direction(self):
+        for code in ("ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"):
+            with self.subTest(code=code):
+                s = self.run_keys([{"focus": "body"}, self.walk(code)])
+                self.assertEqual(s[1]["focus"], "node:a")
+                self.assertTrue(s[1]["prevented"])
+
+    def test_alt_shift_right_and_left_walk_along_the_row(self):
+        s = self.run_keys([{"focus": "node:a"}, self.walk("ArrowRight"), self.walk("ArrowRight"), self.walk("ArrowLeft")])
+        self.assertEqual([x["focus"] for x in s[1:]], ["node:b", "node:c", "node:b"])
+
+    def test_alt_shift_down_and_up_cross_to_the_row_below_and_back(self):
+        s = self.run_keys([{"focus": "node:b"}, self.walk("ArrowDown"), self.walk("ArrowUp")])
+        self.assertEqual([x["focus"] for x in s[1:]], ["node:e", "node:b"])
+
+    def test_sideways_never_leaves_the_row_and_up_and_down_pick_the_box_in_line(self):
+        s = self.run_keys([{"focus": "node:d"}, self.walk("ArrowRight"), self.walk("ArrowRight"), self.walk("ArrowUp"), self.walk("ArrowUp")])
+        self.assertEqual([x["focus"] for x in s[1:]], ["node:e", "node:e", "node:b", "node:b"])
+
+    def test_at_an_edge_nothing_moves_but_the_key_is_still_taken(self):
+        for start, code in (("a", "ArrowLeft"), ("a", "ArrowUp"), ("c", "ArrowRight"), ("d", "ArrowDown"), ("d", "ArrowLeft"), ("c", "ArrowUp")):
+            with self.subTest(start=start, code=code):
+                s = self.run_keys([{"focus": f"node:{start}"}, self.walk(code)])
+                self.assertEqual(s[1]["focus"], f"node:{start}")
+                self.assertTrue(s[1]["prevented"])
+
+    def test_the_tab_stop_follows_focus(self):
+        s = self.run_keys([{"focus": "node:a"}, self.walk("ArrowRight"), self.walk("ArrowDown")])
+        self.assertEqual(s[1]["tabIndex"], dict(a=-1, b=0, c=-1, d=-1, e=-1))
+        self.assertEqual(s[2]["tabIndex"], dict(a=-1, b=-1, c=-1, d=-1, e=0))
+
+    def test_right_opens_the_focused_box_and_moves_focus_to_the_drawer_title(self):
+        s = self.run_keys([{"focus": "node:b"}, self.key("ArrowRight")])
+        self.assertEqual(s[1]["open"], ["b"])
+        self.assertEqual(s[1]["focus"], "d-title")
+        self.assertEqual(s[1]["hash"], "#b")
+        self.assertTrue(s[1]["prevented"])
+
+    def test_enter_opens_the_focused_box_and_moves_focus_to_the_drawer_title(self):
+        s = self.run_keys([{"focus": "node:c"}, self.key("Enter")])
+        self.assertEqual(s[1]["open"], ["c"])
+        self.assertEqual(s[1]["focus"], "d-title")
+
+    def test_left_closes_the_open_box_and_focus_stays_on_it(self):
+        s = self.run_keys([{"focus": "node:b"}, self.key("ArrowRight"), {"focus": "node:b"}, self.key("ArrowLeft")])
+        self.assertEqual(s[2]["open"], ["b"])
+        self.assertEqual(s[3]["open"], [])
+        self.assertEqual(s[3]["focus"], "node:b")
+        self.assertEqual(s[3]["hash"], "")
+        self.assertTrue(s[3]["prevented"])
+
+    def test_left_on_a_box_that_is_not_open_does_nothing_and_is_left_to_the_browser(self):
+        s = self.run_keys([{"focus": "node:b"}, self.key("ArrowRight"), {"focus": "node:c"}, self.key("ArrowLeft")])
+        self.assertEqual(s[3]["open"], ["b"])
+        self.assertEqual(s[3]["focus"], "node:c")
+        self.assertFalse(s[3]["prevented"])
+
+    def test_esc_closes_the_drawer_and_focus_returns_to_the_box_it_opened_from(self):
+        s = self.run_keys([{"focus": "node:d"}, self.key("ArrowRight"), self.key("Escape", key="Escape")])
+        self.assertEqual(s[1]["focus"], "d-title")
+        self.assertEqual(s[2]["open"], [])
+        self.assertEqual(s[2]["focus"], "node:d")
+
+    def test_esc_returns_to_the_box_opened_by_enter_too(self):
+        s = self.run_keys([{"focus": "node:e"}, self.key("Enter"), self.key("Escape", key="Escape")])
+        self.assertEqual(s[2]["focus"], "node:e")
+
+    def test_alt_shift_up_and_down_inside_the_open_drawer_still_step_the_card_titles(self):
+        s = self.run_keys([{"focus": "node:a"}, self.key("ArrowRight"), self.walk("ArrowDown"), self.walk("ArrowDown"), self.walk("ArrowUp")])
+        self.assertEqual([x["focus"] for x in s[2:]], ["card:first", "card:second", "card:first"])
+        self.assertTrue(all(x["prevented"] for x in s[2:]))
+        self.assertEqual(s[-1]["open"], ["a"])
+
+    def test_alt_shift_left_and_right_inside_the_open_drawer_do_not_walk_the_map(self):
+        s = self.run_keys([{"focus": "node:a"}, self.key("ArrowRight"), self.walk("ArrowRight"), self.walk("ArrowLeft")])
+        self.assertEqual([x["focus"] for x in s[2:]], ["d-title", "d-title"])
+        self.assertFalse(any(x["prevented"] for x in s[2:]))
+
+    def test_alt_shift_in_the_drawer_does_not_leave_for_the_map_even_with_the_title_focused(self):
+        s = self.run_keys([{"focus": "node:a"}, self.key("ArrowRight"), self.walk("ArrowDown")])
+        self.assertEqual(s[2]["focus"], "card:first")
+
+    def test_alt_shift_walks_from_the_map_while_the_drawer_is_open_and_focus_is_outside_it(self):
+        s = self.run_keys([{"focus": "node:a"}, self.key("ArrowRight"), {"focus": "node:a"}, self.walk("ArrowRight")])
+        self.assertEqual(s[3]["focus"], "node:b")
+        self.assertEqual(s[3]["open"], ["a"])
+
+    def test_the_keys_are_ignored_in_a_text_field(self):
+        for k in (self.walk("ArrowRight"), self.key("ArrowRight"), self.key("Enter")):
+            with self.subTest(k=k):
+                s = self.run_keys([{"focus": "node:a"}, {"focus": "field"}, k])
+                self.assertEqual(s[2]["focus"], "field")
+                self.assertEqual(s[2]["open"], [])
+                self.assertFalse(s[2]["prevented"])
+
+    def test_a_held_key_does_not_repeat_the_walk_or_the_open(self):
+        s = self.run_keys([{"focus": "node:a"}, self.walk("ArrowRight", repeat=True), self.key("ArrowRight", repeat=True)])
+        self.assertEqual(s[1]["focus"], "node:a")
+        self.assertEqual(s[2]["open"], [])
+        self.assertFalse(s[1]["prevented"] or s[2]["prevented"])
+
+    def test_other_modifiers_are_left_to_the_browser(self):
+        for extra in ({"ctrl": True}, {"meta": True}):
+            with self.subTest(extra=extra):
+                s = self.run_keys([{"focus": "node:a"}, self.walk("ArrowRight", **extra), self.key("ArrowRight", **extra)])
+                self.assertEqual(s[2]["focus"], "node:a")
+                self.assertEqual(s[2]["open"], [])
+        s = self.run_keys([{"focus": "node:a"}, self.key("ArrowRight", alt=True), self.key("ArrowRight", shift=True)])
+        self.assertEqual(s[2]["open"], [])
+        self.assertFalse(s[1]["prevented"] or s[2]["prevented"])
+
+    def test_alt_shift_arrows_outside_the_map_and_drawer_with_the_body_focused_still_start_the_walk(self):
+        s = self.run_keys([{"focus": "node:c"}, {"focus": "body"}, self.walk("ArrowLeft")])
+        self.assertEqual(s[2]["focus"], "node:a")
+
+    def test_a_box_with_nothing_on_screen_is_skipped(self):
+        boxes = [dict(b, hidden=b["id"] == "b") for b in self.BOXES]
+        s = self.run_keys([{"focus": "node:a"}, self.walk("ArrowRight")], boxes)
+        self.assertEqual(s[1]["focus"], "node:c")
+
+    def test_the_drawer_key_guard_leaves_alt_shift_outside_the_drawer_alone(self):
+        m = re.search(r"const act = DRAWER_KEYS\[ev\.code\];\n.*?\n(.*?)\n", self.js)
+        self.assertIsNotNone(m)
+        self.assertIn("(ev.shiftKey && !drawer.contains(ev.target))", m.group(1))
+
+    # A read-first box above the bands and a docs box below them, both outside the map div
+    ROWS = [dict(id="r", x=0, y=-100, w=100, h=40, where="first")] + BOXES + [dict(id="x", x=0, y=300, w=100, h=40, where="after")]
+
+    def test_down_from_the_read_first_box_lands_on_the_first_band_box(self):
+        s = self.run_keys([{"focus": "node:r"}, self.walk("ArrowDown")], self.ROWS)
+        self.assertEqual(s[1]["focus"], "node:a")
+        self.assertTrue(s[1]["prevented"])
+
+    def test_the_walk_reaches_the_docs_box_from_the_lowest_band_row_and_back_up_to_read_first(self):
+        s = self.run_keys([{"focus": "node:d"}, self.walk("ArrowDown"), self.walk("ArrowUp"), {"focus": "node:a"}, self.walk("ArrowUp")], self.ROWS)
+        self.assertEqual([x["focus"] for x in s[1:3]], ["node:x", "node:d"])
+        self.assertEqual(s[4]["focus"], "node:r")
+
+    def test_enter_on_a_docs_box_opens_its_drawer(self):
+        s = self.run_keys([{"focus": "node:x"}, self.key("Enter")], self.ROWS)
+        self.assertEqual(s[1]["open"], ["x"])
+        self.assertEqual(s[1]["focus"], "d-title")
+
+    def test_right_opens_and_left_closes_a_read_first_box(self):
+        s = self.run_keys([{"focus": "node:r"}, self.key("ArrowRight"), {"focus": "node:r"}, self.key("ArrowLeft")], self.ROWS)
+        self.assertEqual(s[1]["open"], ["r"])
+        self.assertEqual(s[3]["open"], [])
+        self.assertEqual(s[3]["focus"], "node:r")
+
+    def test_the_new_boxes_declare_their_keys_and_the_map_keeps_one_tab_stop(self):
+        s = self.run_keys([{"focus": "node:x"}], self.ROWS)
+        for i in "rx":
+            self.assertIn("Enter", s[0]["keyshortcuts"][i])
+            self.assertIn("Alt+Shift+arrows", s[0]["title"][i])
+        self.assertEqual(sorted(i for i, t in s[0]["tabIndex"].items() if t == 0), ["x"])
+
+    def test_a_focused_box_shows_a_solid_focus_outline(self):
+        self.assertRegex(self.css, r"\.node:focus\{")
+
+
 class DrawerWidth(unittest.TestCase):
     """The handle on the drawer's left edge, which the page script drives."""
 

@@ -456,7 +456,7 @@
   document.addEventListener('keydown', ev => {
     const act = DRAWER_KEYS[ev.code];
     if (!act || !ev.altKey || ev.ctrlKey || ev.metaKey || (ev.shiftKey && !ALT_SHIFT_KEYS[ev.code]) || ev.repeat || typing(ev.target) || !current) return;
-    if (!ev.target.closest || ev.target.closest('.nc, #tray')) return;
+    if (!ev.target.closest || ev.target.closest('.nc, #tray') || (ev.shiftKey && !drawer.contains(ev.target))) return;
     ev.preventDefault();
     act(ev);
   });
@@ -515,6 +515,50 @@
     const ex = (held && held.querySelector(wide)) || [...drawer.querySelectorAll(wide)].sort((a, b) => b.dataset.expansion - a.dataset.expansion)[0];
     if (ex && rowOf(ex)) { ev.preventDefault(); toggleWhole(rowOf(ex).querySelector('.xbtn')); return; }
     shut();
+  });
+  // Walking the map. One box holds tabindex 0 and follows focus, so Tab reaches the map in one stop. Alt+Shift and an arrow move to the nearest box that way, measured between box centres on screen, and only while focus is outside the drawer, where Alt+Shift+Up and Down keep stepping card titles. Right and Enter open the focused box, Left closes it
+  const MAP_KEYS = 'Alt+Shift+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowUp Alt+Shift+ArrowDown ArrowRight Enter ArrowLeft';
+  const MAP_TIP = 'Alt+Shift+arrows move between boxes, Right or Enter opens, Left closes';
+  // The "Read first" and "Docs and config" rows sit outside the map element, so the walk takes boxes from them too, in page order
+  const WALK = '.first .node, #map .node, .after .node';
+  const walkBoxes = () => [...document.querySelectorAll(WALK)];
+  const mapBoxes = () => walkBoxes().filter(n => n.getClientRects().length);
+  const rove = to => walkBoxes().forEach(n => { n.tabIndex = n === to ? 0 : -1; });
+  walkBoxes().forEach(n => { n.setAttribute('aria-keyshortcuts', MAP_KEYS); n.title = MAP_TIP; });
+  rove(walkBoxes()[0]);
+  document.addEventListener('focusin', ev => { const n = ev.target.closest && ev.target.closest(WALK); if (n) rove(n); });
+  const MAP_DIRS = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]};
+  function walkMap(code) {
+    const boxes = mapBoxes(), at = document.activeElement && document.activeElement.closest && document.activeElement.closest('.node');
+    if (!at || !boxes.includes(at)) { if (boxes[0]) boxes[0].focus({preventScroll: true}), boxes[0].scrollIntoView({block: 'nearest'}); return; }
+    const [dx, dy] = MAP_DIRS[code], mid = n => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const [ax, ay] = mid(at), from = at.getBoundingClientRect();
+    let best = null, bestCost = Infinity;
+    for (const n of boxes) {
+      if (n === at) continue;
+      const [x, y] = mid(n), along = (x - ax) * dx + (y - ay) * dy, across = Math.abs((x - ax) * dy - (y - ay) * dx), r = n.getBoundingClientRect();
+      // Sideways stays in the row (the boxes overlap vertically), up and down only reach boxes wholly above or below
+      const fits = dx ? r.top < from.bottom && r.bottom > from.top : dy > 0 ? r.top >= from.bottom - 2 : r.bottom <= from.top + 2;
+      if (!fits || along < 1) continue;
+      const cost = along + 3 * across;
+      if (cost < bestCost) { best = n; bestCost = cost; }
+    }
+    if (best) { best.focus({preventScroll: true}); best.scrollIntoView({block: 'nearest', inline: 'nearest'}); }
+  }
+  document.addEventListener('keydown', ev => {
+    const t = ev.target;
+    if (!t.closest || typing(t) || drawer.contains(t) || t.closest('.nc, #tray') || ev.ctrlKey || ev.metaKey) return;
+    if (MAP_DIRS[ev.code] && ev.altKey && ev.shiftKey) {
+      if (ev.repeat) return;
+      ev.preventDefault();
+      walkMap(ev.code);
+      return;
+    }
+    const node = t.closest('.node');
+    if (!node || !node.matches(WALK) || ev.altKey || ev.shiftKey || ev.repeat) return;
+    const open = current === node.dataset.id;
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); opener = node; go(node.dataset.id); }
+    else if (ev.key === 'ArrowLeft' && open) { ev.preventDefault(); opener = node; shut(); }
   });
   map.addEventListener('pointerover', ev => { const n = ev.target.closest('.node'); const id = n ? n.dataset.id : null; if (hovered !== id) { hovered = id; light(); } });
   map.addEventListener('pointerleave', () => { hovered = null; light(); });
