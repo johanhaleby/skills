@@ -59,7 +59,7 @@ class Source:
     def commit_message(self, sha):
         raise NotImplementedError
 
-    def diff_text(self):
+    def diff_text(self, context=0):
         raise NotImplementedError
 
     def base_source(self):
@@ -171,9 +171,8 @@ class GitSource(Source):
                 lines[path].update(range(start, start + count))
         return lines
 
-    def diff_text(self):
-        """The change as a unified diff without context lines, from the merge base to the head."""
-        return git(["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "-U0", "-M", f"{self.base}...{self.head}"], self.cwd)
+    def diff_text(self, context=0):
+        return git(["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", f"-U{context}", "-M", f"{self.base}...{self.head}"], self.cwd)
 
     def changed_between(self, earlier):
         """Paths whose content differs between an earlier head and this one."""
@@ -216,7 +215,7 @@ class DirSource(Source):
         """Every line of an added file is changed, so no file needs a line list."""
         return None
 
-    def diff_text(self):
+    def diff_text(self, context=0):
         """No diff: every file of a fixture is new."""
         return None
 
@@ -245,14 +244,14 @@ class DirPairSource(DirSource):
     def changed(self):
         return self._differing()
 
-    def diff_text(self):
+    def diff_text(self, context=0):
         out = []
         for status, path in self._differing():
             if status == "D":
                 continue
             old = [] if status == "A" else self.before.lines(path)
             diff = list(difflib.unified_diff(old, self.lines(path), "/dev/null" if status == "A" else f"a/{path}",
-                                             f"b/{path}", n=0, lineterm=""))
+                                             f"b/{path}", n=context, lineterm=""))
             out += [f"diff --git a/{path} b/{path}"] + diff
         return "\n".join(out)
 

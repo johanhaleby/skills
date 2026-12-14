@@ -14,6 +14,7 @@
   // 1. No horizontal scroll, on the page and in every figure and table
   const scrollW = document.documentElement.scrollWidth;
   check('no horizontal scroll', scrollW <= innerWidth, {scrollWidth: scrollW, innerWidth});
+  if (screen.width <= 640) check('the page is laid out at the phone\'s width', innerWidth === screen.width, {innerWidth, screenWidth: screen.width});
   const overflowing = [...document.querySelectorAll('main *, section *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1 && !el.closest('.drawer, svg, .code, pre, .pic')).slice(0, 5).map(el => el.tagName + '.' + el.className);
   check('nothing sticks out past the viewport', overflowing.length === 0, overflowing);
 

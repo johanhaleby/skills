@@ -3,11 +3,12 @@
 
   pr_focus.py facts    --out DIR (--pr N | --head REV --base REV) [--repo DIR] [--repo-url URL]
   pr_focus.py sources  --out DIR
-  pr_focus.py dispatch --out DIR [--escalate]
+  pr_focus.py dispatch --out DIR [--escalate | --prose]
   pr_focus.py merge    --out DIR
   pr_focus.py validate --out DIR
-  pr_focus.py build    --out DIR [--page PATH]
+  pr_focus.py build    --out DIR [--page PATH] [--github-connector NAME ...]
   pr_focus.py prose    --out DIR
+  pr_focus.py prose-check --out DIR [--require]
 
 DIR holds facts.json, sources.json, dispatch.json, notes/ (one file per reader), rules.json (optional, layer names for facts), content.json (written by the agent), stories/
 and, after a build, page.html, page-checks.js and prose.md. facts.prev.json holds the facts of the head content.json was written for, from when
@@ -27,6 +28,7 @@ import checks  # noqa: E402
 import deps  # noqa: E402
 import tests  # noqa: E402
 import dispatch as D  # noqa: E402
+import prose_review as PR  # noqa: E402
 import facts as F  # noqa: E402
 import merge as M  # noqa: E402
 import sources as S  # noqa: E402
@@ -153,6 +155,9 @@ def cmd_dispatch(a):
     if a.escalate:
         print(json.dumps(D.escalate(a.out), indent=1))
         return 0
+    if a.prose:
+        print(json.dumps(D.prose(a.out), indent=1))
+        return 0
     print(json.dumps(D.save(a.out, lambda facts: open_source(facts, a.repo)), indent=1))
     return 0
 
@@ -218,7 +223,7 @@ def cmd_build(a):
             print("error:", e)
         print("not built: fix the errors above")
         return 1
-    page = B.Page(content, facts, src, a.out)
+    page = B.Page(content, facts, src, a.out, github_servers=getattr(a, "github_connector", None))
     html = page.render()
     target = os.path.join(a.out, "page.html")
     with open(target, "w", encoding="utf-8") as fh:
@@ -226,7 +231,7 @@ def cmd_build(a):
     # The verification serves DIR, so the checks sit next to the page
     shutil.copy(os.path.join(B.ASSETS, "page-checks.js"), a.out)
     with open(os.path.join(a.out, "capabilities.json"), "w", encoding="utf-8") as fh:
-        json.dump(B.CAPABILITIES, fh)
+        json.dump(B.capabilities(page.github_servers), fh)
     if a.page:
         os.makedirs(os.path.dirname(os.path.abspath(a.page)), exist_ok=True)
         shutil.copy(target, a.page)
@@ -249,17 +254,31 @@ def cmd_prose(a):
     return 0
 
 
+def cmd_prose_check(a):
+    status, lines = PR.check(a.out, a.require)
+    for l in lines:
+        print(l)
+    if status == "open":
+        print(f"{len(lines)} lines left: fix each in content.json or the story specs, build and dispatch the reader again, or decide each out loud")
+    return {"ok": 0, "open": 2, "refused": 1}[status]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("facts", "sources", "dispatch", "merge", "validate", "build", "prose"):
+    for name in ("facts", "sources", "dispatch", "merge", "validate", "build", "prose", "prose-check"):
         p = sub.add_parser(name)
         p.add_argument("--out", required=True)
         p.add_argument("--repo")
         if name == "dispatch":
             p.add_argument("--escalate", action="store_true", help="the readers to run again, once important is marked")
+        if name == "dispatch":
+            p.add_argument("--prose", action="store_true", help="the entry for the prose reader, once build has written prose.md")
+        if name == "prose-check":
+            p.add_argument("--require", action="store_true", help="refuse when no review of the current prose.md exists")
         if name == "build":
             p.add_argument("--page", help="where to copy DIR/page.html as well")
+            p.add_argument("--github-connector", action="append", metavar="NAME", help="declare this claude.ai GitHub connector so the page can post to the PR itself, repeat in order of preference; without it the page copies a gh command")
         if name == "facts":
             p.add_argument("--repo-url", dest="repo_url", help="web address of the repository, when origin is not a GitHub remote")
             p.add_argument("--pr", type=int)
@@ -267,7 +286,7 @@ def main():
             p.add_argument("--base")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    sys.exit({"facts": cmd_facts, "sources": cmd_sources, "dispatch": cmd_dispatch, "merge": cmd_merge, "validate": cmd_validate, "build": cmd_build, "prose": cmd_prose}[a.cmd](a) or 0)
+    sys.exit({"facts": cmd_facts, "sources": cmd_sources, "dispatch": cmd_dispatch, "merge": cmd_merge, "validate": cmd_validate, "build": cmd_build, "prose": cmd_prose, "prose-check": cmd_prose_check}[a.cmd](a) or 0)
 
 
 if __name__ == "__main__":

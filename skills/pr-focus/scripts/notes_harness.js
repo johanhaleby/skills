@@ -2,8 +2,13 @@
 // Input on stdin: {html, scenario}. Output on stdout: one JSON object of what the tray showed and what the comments stub saw.
 const vm = require('vm');
 
+const markup = [];
 class Fake {
-  constructor(tag) { this.tag = tag; this.dataset = {}; this.attrs = {}; this.reg = new Map(); this.hidden = false; this.isConnected = true; this.textContent = ''; this.children = []; }
+  constructor(tag) { this.tag = tag; this.dataset = {}; this.attrs = {}; this.reg = new Map(); this.hidden = false; this.isConnected = true; this.text = ''; this.children = []; }
+  // Like the DOM, setting the text drops the children, and innerHTML is the one way to put markup in, so it is recorded
+  get textContent() { return this.text; }
+  set textContent(v) { this.text = v; this.children = []; }
+  set innerHTML(v) { markup.push(String(v)); }
   get classList() { return {toggle() {}, add() {}, remove() {}, contains: () => false}; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; }
@@ -45,6 +50,25 @@ function seedNotes(head) {
   ];
 }
 
+// mcp: scenario.mcp is null (no connector grant) or {servers: {NAME: {sha, fails: {tool: {error, nth}}}}}. A server not listed is not connected and rejects every call.
+// fails[tool].nth is the 1-based call of that tool that fails (every call when absent). Every attempt is recorded in calls.mcp.
+function makeMcp(opt, calls) {
+  const count = {};
+  return {
+    callTool: async (server, tool, input) => {
+      calls.mcp.push({server, tool, input});
+      const cfg = opt.servers[server];
+      if (!cfg) throw {code: 'server_not_connected', message: `${server} is not connected`};
+      count[tool] = (count[tool] || 0) + 1;
+      const fail = cfg.fails && cfg.fails[tool];
+      if (fail && (!fail.nth || fail.nth === count[tool])) throw fail.error;
+      if (tool === 'pull_request_read') return {payload: JSON.stringify({pull_request: {head: {sha: cfg.sha}}})};
+      if (tool === 'pull_request_review_write' && input.method === 'submit_pending') return {payload: cfg.review || {html_url: 'https://github.com/acme/widgets/pull/106#pullrequestreview-9'}};
+      return {payload: {}};
+    },
+  };
+}
+
 // comments: 'null' or a way for canSendToClaude and create to behave
 // Also captures the callbacks the page gives customAnchors and every placed(map) it reports
 function makeComments(opt, calls, cb) {
@@ -71,7 +95,7 @@ async function main() {
   const js = scripts.find(t => t.trimStart().startsWith('// Line notes'));
   const head = JSON.parse(data).notes.head;
 
-  const calls = {sends: [], creates: [], placed: []}, cb = {};
+  const calls = {sends: [], creates: [], placed: [], mcp: []}, cb = {};
   const store = Object.assign({[`pr-focus-notes:${head}`]: JSON.stringify(scenario.noNotes ? [] : seedNotes(head))}, scenario.store || {});
   const ex = makeExcerpt(scenario.start || 1);
   const body = new Fake('body');
@@ -93,7 +117,10 @@ async function main() {
     matchMedia: () => ({matches: false}), addEventListener() {}, requestAnimationFrame: cb => setImmediate(cb),
     navigator: scenario.clipboard === 'none' ? {} : {clipboard: {writeText: async t => { if (scenario.clipboard === 'fail') throw new Error('denied'); clipboard.push(t); }}},
     setTimeout: () => 0, clearTimeout() {}, scrollX: 0, scrollY: 0,
-    claude: scenario.noComments ? {use: async () => null} : {use: async name => name === 'comments' ? makeComments(scenario, calls, cb) : null},
+    claude: {use: async name => {
+      if (name === 'mcp') { if (scenario.mcpDeclined) throw {code: 'consent_declined'}; return scenario.mcp ? makeMcp(scenario.mcp, calls) : null; }
+      return name === 'comments' && !scenario.noComments ? makeComments(scenario, calls, cb) : null;
+    }},
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -103,10 +130,17 @@ async function main() {
   // The tray is the one element appended to the body
   const t = body.children[0];
   const q = s => t.querySelector(s);
+  q('.tr-prompt').hidden = true; // the markup has it hidden; the stub does not parse markup
   const snap = () => ({
     mode: q('.tr-send').textContent, sendHidden: q('.tr-bar').hidden, sendDisabled: q('.tr-send').disabled,
     postHidden: q('.tr-post').hidden, postText: q('.tr-post').textContent, copyHidden: q('.tr-copy').hidden,
     status: q('.tr-status').textContent, listed: q('.tr-list').children.length,
+    links: q('.tr-status').children.map(a => ({href: a.href, target: a.target, rel: a.rel, text: a.textContent})),
+    destHidden: q('.tr-dest').hidden,
+    page: {checked: q('.tr-page').getAttribute('aria-checked'), disabled: q('.tr-page').disabled},
+    github: {checked: q('.tr-github').getAttribute('aria-checked'), disabled: q('.tr-github').disabled},
+    ghHidden: q('.tr-gh').hidden, promptHidden: q('.tr-prompt').hidden, promptValue: q('.tr-prompt').value, outdatedHidden: q('.tr-outdated').hidden,
+    filesHidden: q('.tr-files').hidden, files: q('.tr-files').textContent,
   });
   const out = {initial: snap(), calls};
   for (const step of scenario.clicks || []) {
@@ -120,6 +154,7 @@ async function main() {
   out.read = {text: rb.textContent, hidden: rb.hidden, clipboard, status: read['read-status'].textContent};
   if (scenario.threads && cb.callbacks) { cb.callbacks.threads(scenario.threads); await settle(); }
   out.store = store;
+  out.markup = markup;
   out.placedLast = calls.placed[calls.placed.length - 1] || null;
   process.stdout.write(JSON.stringify(out));
 }

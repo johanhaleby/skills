@@ -33,8 +33,17 @@ ICON = {
     "expand": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>',
     "collapse": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l4 4 4-4M8 19l4-4 4 4"/></svg>',
 }
-# What the published page asks the viewer's claude.ai for, so a reviewer's line notes reach the session. Pass it as the Artifact tool's `capabilities`.
-CAPABILITIES = {"comments": {"customAnchors": True}}
+GITHUB_TOOLS = ["pull_request_review_write", "add_comment_to_pending_review", "pull_request_read"]
+
+
+def capabilities(servers):
+    result = {"comments": {"customAnchors": True}}
+    if servers:
+        result["mcp"] = {"servers": [dict(server=name, tools=GITHUB_TOOLS) for name in servers]}
+    return result
+
+
+CAPABILITIES = capabilities([])
 INTRO = {
     "hexagonal": "Each band is a layer of the hexagonal architecture, in dependency order. A layer uses the layers below it, except the driven adapters at the bottom, which use the domain above them.",
     "layered": "Each band is a layer of the layered architecture, in dependency order. A layer uses the layers below it.",
@@ -83,7 +92,7 @@ def default_title(repo_url, number):
 
 
 class Page:
-    def __init__(self, content, facts, src, content_dir):
+    def __init__(self, content, facts, src, content_dir, github_servers=None):
         self.c, self.f, self.src, self.dir = content, facts, src, content_dir
         self.files = {f["path"]: f for f in facts["files"]}
         self.nodes = {n["id"]: n for n in content["nodes"]}
@@ -96,6 +105,8 @@ class Page:
         self.on_map = {i for _, ids in self.bands for i in ids}
         self.imp = [i for i, n in self.nodes.items() if n.get("important")]
         self.pr = facts.get("pr") or {}
+        self.github = bool(self.pr.get("number") and self.pr.get("repo"))
+        self.github_servers = list(github_servers or []) if self.github else []
         self.resolved = {}
         self.warn = []
 
@@ -439,6 +450,8 @@ class Page:
         """What the line notes put in front of each batch: the head the lines belong to and the pull request they are about."""
         pr = self.pr
         data = dict(head=self.f["head"], number=pr.get("number"), title=pr.get("title", ""), url=pr.get("url", ""), repo=pr.get("repo", ""))
+        if self.github:
+            data["github"] = dict(servers=self.github_servers, ranges=facts_mod.commentable_ranges(self.src, self.f["files"]))
         if self.reads():
             data.update(readable=pr.get("authorIsViewer") is not False, readCommand=f'/pr-read {pr["repo"] + "#" if pr.get("repo") else "#"}{pr.get("number")}')
         return data

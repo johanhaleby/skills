@@ -26,6 +26,9 @@ TABLE = {
     "tests": ("sonnet", "low", "tests-brief.md"),
     "verifier": ("haiku", "low", "verification.md"),
     "escalated": ("sonnet", "medium", "band-brief.md"),
+    # Judging prose for vague or compressed wording is a reading task a haiku read misses, so it is sonnet, at medium because it is the
+    # only check on what a grep cannot see and the prose is a few pages
+    "prose": ("sonnet", "medium", "prose-review.md"),
 }
 
 
@@ -95,6 +98,12 @@ def compute(facts, sources, again=None, stories_skipped=False):
         entries.append(entry("tests", "tests", "tests", probe, sizes=sizes, rules=deps.find(TESTS_RULES)))
     entries.append(entry("verifier", "verifier", "verifier"))
     return dict(mode="main" if len(files) < MAIN_BELOW else "subagents", entries=entries)
+
+
+def prose(out):
+    """The entry for the prose reader, which can only run once build has written DIR/prose.md."""
+    return dict(mode="subagents", entries=[entry("prose", "prose", "prose", prose_md=os.path.join(out, "prose.md"),
+                                                  review=os.path.join(out, "prose-review.json"))])
 
 
 def escalation(plan, content, notes_dir):

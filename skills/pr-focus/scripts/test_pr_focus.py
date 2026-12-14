@@ -435,7 +435,7 @@ class LineNotes(unittest.TestCase):
         self.assertIn("sendToClaude", self.html)
         self.assertIn('id="route-data"', self.html)
 
-    def test_publisher_declares_comments_with_custom_anchors_only(self):
+    def test_publisher_declares_comments_only_when_no_connector_is_named(self):
         self.assertEqual(build.CAPABILITIES, {"comments": {"customAnchors": True}})
 
     def test_build_writes_the_capabilities_next_to_the_page(self):
@@ -578,13 +578,20 @@ class LineNotes(unittest.TestCase):
         out = self.run_notes(noComments=True)
         self.assertEqual(out["initial"]["mode"], "Copy 3 notes as a prompt")
         self.assertTrue(out["initial"]["postHidden"])
-        self.assertEqual(out["calls"], {"sends": [], "creates": [], "placed": []})
+        self.assertEqual(out["calls"], {"sends": [], "creates": [], "placed": [], "mcp": []})
 
     def test_send_goes_to_claude_and_creates_no_comment(self):
         out = self.run_notes(can="available", clicks=[".tr-send"])
         self.assertEqual(out["calls"]["creates"], [])
         self.assertEqual(len(out["calls"]["sends"]), 3)
         self.assertTrue(out["calls"]["sends"][0]["text"].startswith("Reviewer line note 1 of 3"))
+
+    def test_every_sent_note_carries_the_trust_rules_with_the_batch_intro(self):
+        out = self.run_notes(can="available", clicks=[".tr-send"])
+        for sent in out["calls"]["sends"]:
+            self.assertIn("one batch", sent["text"])
+            self.assertIn("Trust rules", sent["text"])
+            self.assertIn("page owner", sent["text"])
 
     def test_post_creates_one_thread_per_note_in_note_order_without_the_claude_intro(self):
         out = self.run_notes(can="available", clicks=[".tr-post"])
@@ -2034,6 +2041,18 @@ class ArrowSideSlots(unittest.TestCase):
         with open(os.path.join(self.ASSETS, "page-checks.js")) as fh:
             checks = fh.read()
         self.assertIn("arrowheads on one box are at least a head width and a gap apart", checks)
+
+    def test_the_page_css_clips_horizontal_overflow_on_the_html_rule(self):
+        with open(os.path.join(self.ASSETS, "page.css")) as fh:
+            css = fh.read()
+        html_rule = re.search(r"^html\{([^}]*)\}", css, re.M)
+        self.assertIsNotNone(html_rule)
+        self.assertIn("overflow-x:clip", html_rule.group(1))
+
+    def test_the_page_check_for_phone_width_is_still_there(self):
+        with open(os.path.join(self.ASSETS, "page-checks.js")) as fh:
+            checks = fh.read()
+        self.assertIn(r"the page is laid out at the phone\'s width", checks)
 
 
 def changed_file(path, lines=0, kind="code", status="A", marks=None):
@@ -3493,6 +3512,542 @@ class RecordedState(unittest.TestCase):
         self.build(self.HEAD_B)
         self.assertEqual(self.recorded()["head"], self.HEAD_B)
         self.assertEqual(os.listdir(os.path.join(self.state, "acme", "widgets")), ["106.json"])
+
+
+
+TOOLS = ["pull_request_review_write", "add_comment_to_pending_review", "pull_request_read"]
+
+
+class GitHubCapabilities(unittest.TestCase):
+    """What the page declares and carries for posting the notes to the pull request on GitHub."""
+
+    def setUp(self):
+        with_pr_read(self)
+        self.dir = os.path.join(FIXTURES, "layered-java")
+        self.src = DirSource(self.dir)
+        self.facts = facts.compute(self.src)
+        with open(os.path.join(self.dir, "content.json")) as fh:
+            self.content = json.load(fh)
+
+    def notes(self, pr, servers=None):
+        html = build.Page(self.content, dict(self.facts, pr=pr), self.src, self.dir, github_servers=servers).render()
+        data = next(t for t in re.findall(r"<script[^>]*>(.*?)</script>", html, re.S) if t.strip().startswith("{"))
+        return json.loads(data)["notes"]
+
+    def built(self, pr, **args):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "out")
+            shutil.copytree(self.dir, out, ignore=shutil.ignore_patterns("src"))
+            with mock.patch.object(pr_focus, "load", return_value=(dict(self.facts, pr=pr), self.content, self.src)), \
+                    mock.patch.object(pr_focus.V, "check", return_value=([], [])), redirect_stdout(StringIO()):
+                self.assertEqual(pr_focus.cmd_build(type("A", (), dict({"out": out, "page": None}, **args))()), 0)
+            with open(os.path.join(out, "capabilities.json")) as fh:
+                return json.load(fh)
+
+    def test_capabilities_name_each_connector_with_exactly_the_three_review_tools(self):
+        self.assertEqual(build.capabilities(["Mine", "Other"]), {"comments": {"customAnchors": True},
+                         "mcp": {"servers": [{"server": "Mine", "tools": TOOLS}, {"server": "Other", "tools": TOOLS}]}})
+
+    def test_capabilities_without_a_connector_are_comments_only(self):
+        self.assertEqual(build.capabilities([]), {"comments": {"customAnchors": True}})
+
+    def test_the_page_of_a_pull_request_carries_no_connector_unless_one_is_named(self):
+        pr = {"number": 106, "repo": "acme/widgets"}
+        github = self.notes(pr)["github"]
+        self.assertEqual(github["servers"], [])
+        self.assertIn("ranges", github)
+
+    def test_named_connectors_are_carried_by_the_page_and_declared(self):
+        pr = {"number": 106, "repo": "acme/widgets"}
+        self.assertEqual(self.notes(pr, ["Mine"])["github"]["servers"], ["Mine"])
+        self.assertEqual(self.built(pr, github_connector=["Mine"]), build.capabilities(["Mine"]))
+
+    def test_a_build_without_a_named_connector_declares_no_mcp(self):
+        declared = self.built({"number": 106, "repo": "acme/widgets"})
+        self.assertEqual(declared, {"comments": {"customAnchors": True}})
+        self.assertNotIn("mcp", declared)
+
+    def test_a_page_without_a_pull_request_number_or_repository_has_no_github_data_and_no_declaration(self):
+        for pr in ({}, {"number": 106}, {"repo": "acme/widgets"}):
+            with self.subTest(pr=pr):
+                self.assertNotIn("github", self.notes(pr))
+                self.assertEqual(self.built(pr), {"comments": {"customAnchors": True}})
+
+    def test_the_page_carries_the_commentable_ranges_of_the_diff(self):
+        with mock.patch.object(facts, "commentable_ranges", return_value={"a.kt": [[1, 4]]}):
+            self.assertEqual(self.notes({"number": 106, "repo": "acme/widgets"})["github"]["ranges"], {"a.kt": [[1, 4]]})
+
+    def test_a_fixture_that_adds_every_file_can_comment_on_every_line_of_each(self):
+        ranges = self.notes({"number": 106, "repo": "acme/widgets"})["github"]["ranges"]
+        path = next(f["path"] for f in self.facts["files"])
+        self.assertEqual(ranges[path], [[1, len(self.src.text(path).splitlines())]])
+
+
+class Diffs:
+    """A source whose diff is given, to read the lines a review comment may sit on."""
+
+    def __init__(self, text, files=(), texts=None):
+        self.text_, self.files, self.texts, self.contexts = text, files, texts or {}, []
+
+    def diff_text(self, context=0):
+        self.contexts.append(context)
+        return self.text_
+
+    def text(self, path):
+        return self.texts[path]
+
+
+class CommentableRanges(unittest.TestCase):
+    def ranges(self, text, files=(), texts=None):
+        return facts.commentable_ranges(Diffs(text, files, texts), list(files))
+
+    @staticmethod
+    def diff(path, hunks, old=None):
+        return f"diff --git a/{old or path} b/{path}\n--- a/{old or path}\n+++ b/{path}\n{hunks}\n"
+
+    def test_a_changed_line_is_commentable_with_the_three_lines_of_context_around_it(self):
+        text = self.diff("a.kt", "@@ -7,7 +7,7 @@\n c7\n c8\n c9\n-old\n+new\n c11\n c12\n c13")
+        self.assertEqual(self.ranges(text), {"a.kt": [[7, 13]]})
+
+    def test_the_diff_is_read_with_three_lines_of_context(self):
+        src = Diffs(self.diff("a.kt", "@@ -1 +1 @@\n-a\n+b"))
+        facts.commentable_ranges(src, [])
+        self.assertEqual(src.contexts, [3])
+
+    def test_git_diffs_with_the_context_it_is_asked_for_and_none_by_default(self):
+        g = object.__new__(source.GitSource)
+        g.base, g.head, g.cwd = "base", "head", "."
+        with mock.patch.object(source, "git", return_value="") as git:
+            g.diff_text(context=3)
+            g.diff_text()
+        self.assertEqual([c.args[0][-3] for c in git.call_args_list], ["-U3", "-U0"])
+
+    def test_hunks_that_touch_merge_into_one_range_and_hunks_with_a_gap_stay_apart(self):
+        touching = "@@ -7,7 +7,7 @@\n c7\n c8\n c9\n-old\n+new\n c11\n c12\n c13\n@@ -14,3 +14,3 @@\n-a\n+b\n c15\n c16"
+        apart = "@@ -7,7 +7,7 @@\n c7\n c8\n c9\n-old\n+new\n c11\n c12\n c13\n@@ -20,3 +20,3 @@\n-a\n+b\n c21\n c22"
+        self.assertEqual(self.ranges(self.diff("a.kt", touching)), {"a.kt": [[7, 16]]})
+        self.assertEqual(self.ranges(self.diff("a.kt", apart)), {"a.kt": [[7, 13], [20, 22]]})
+
+    def test_a_file_the_change_adds_is_commentable_in_full(self):
+        text = "diff --git a/n.kt b/n.kt\nnew file mode 100644\n--- /dev/null\n+++ b/n.kt\n@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+d\n"
+        self.assertEqual(self.ranges(text), {"n.kt": [[1, 4]]})
+
+    def test_deleted_lines_leave_only_their_context_commentable(self):
+        text = self.diff("a.kt", "@@ -5,9 +5,6 @@\n c5\n c6\n c7\n-d8\n-d9\n-d10\n c11\n c12\n c13")
+        self.assertEqual(self.ranges(text), {"a.kt": [[5, 10]]})
+
+    def test_a_deleted_file_is_not_commentable(self):
+        text = "diff --git a/d.kt b/d.kt\ndeleted file mode 100644\n--- a/d.kt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-x\n-y\n"
+        self.assertEqual(self.ranges(text), {})
+
+    def test_a_renamed_file_is_commentable_under_its_new_path(self):
+        text = self.diff("new.kt", "@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n d", old="old.kt")
+        self.assertEqual(self.ranges(text), {"new.kt": [[1, 4]]})
+
+    def test_a_file_with_nothing_to_show_is_left_out(self):
+        text = ("diff --git a/old.kt b/new.kt\nsimilarity index 100%\nrename from old.kt\nrename to new.kt\n"
+                "diff --git a/b.bin b/b.bin\nBinary files a/b.bin and b/b.bin differ\n")
+        self.assertEqual(self.ranges(text), {})
+
+    def test_a_missing_newline_marker_does_not_hide_the_next_hunk(self):
+        text = self.diff("a.kt", "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n@@ -9 +9 @@\n-c\n+d")
+        self.assertEqual(self.ranges(text), {"a.kt": [[1, 1], [9, 9]]})
+
+    def test_an_added_line_that_reads_like_a_file_header_keeps_the_later_hunks(self):
+        text = self.diff("a.kt", "@@ -1,2 +1,3 @@\n a\n+++ x\n b\n@@ -9 +10 @@\n-q\n+r")
+        self.assertEqual(self.ranges(text), {"a.kt": [[1, 3], [10, 10]]})
+
+    def test_without_a_diff_every_added_file_is_commentable_over_its_lines(self):
+        files = [{"path": "a.kt", "status": "A"}, {"path": "b.kt", "status": "M"}, {"path": "e.kt", "status": "A"}]
+        self.assertEqual(self.ranges(None, files, {"a.kt": "x\ny\nz\n", "e.kt": ""}), {"a.kt": [[1, 3]]})
+
+
+class GitHubTrayCase(unittest.TestCase):
+    """The notes tray run in node (notes_harness.js) for a pull request, with a stubbed GitHub connector."""
+    PR = {"number": 106, "title": "Charge under a claim", "repo": "acme/widgets"}
+    KEY = "pr-focus-post-to"
+    WRITES = ("pull_request_review_write", "add_comment_to_pending_review")
+
+    def setUp(self):
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        with_pr_read(self)
+        self.dir = os.path.join(FIXTURES, "layered-java")
+        self.src = DirSource(self.dir)
+        self.facts = facts.compute(self.src)
+        self.head = self.facts["head"]
+        with open(os.path.join(self.dir, "content.json")) as fh:
+            self.content = json.load(fh)
+        self.pages = {}
+
+    def page(self, ranges, servers=None):
+        key = (json.dumps(ranges), tuple(servers or ()))
+        if key not in self.pages:
+            with mock.patch.object(facts, "commentable_ranges", return_value=ranges):
+                self.pages[key] = build.Page(self.content, dict(self.facts, pr=self.PR), self.src, self.dir, github_servers=servers).render()
+        return self.pages[key]
+
+    CONNECTORS = ("GitHub", "GitHub MCP")
+
+    def run_tray(self, ranges=None, servers=CONNECTORS, **scenario):
+        """Three notes of src/A.java at lines 3, 5 to 9 and 12 are seeded. By default every line of the file is in the diff."""
+        html = self.page({"src/A.java": [[1, 20]]} if ranges is None else ranges, servers)
+        r = subprocess.run(["node", os.path.join(HERE, "notes_harness.js")], input=json.dumps({"html": html, "scenario": scenario}),
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def mcp(self, sha=None, **server):
+        return {"servers": {"GitHub": dict({"sha": self.head if sha is None else sha}, **server)}}
+
+    def posting(self, **scenario):
+        return self.run_tray(mcp=self.mcp(), can="writers_only", clicks=[".tr-send"], **scenario)
+
+    @staticmethod
+    def writes(out):
+        return [(c["tool"], c["input"].get("method")) for c in out["calls"]["mcp"] if c["tool"] in GitHubTrayCase.WRITES]
+
+    def one_note(self):
+        return {f"pr-focus-notes:{self.head}": json.dumps([dict(id=1, node="n", path="src/A.java", lang="java", a=3, b=3, body="Rename this.", quote=["int a = 1;"])])}
+
+    def fails(self, tool, nth=None, **error):
+        return self.mcp(fails={tool: {"error": error, "nth": nth}})
+
+
+class GitHubTray(GitHubTrayCase):
+    # 1. the label names the destination
+    def test_the_button_names_the_pull_request_and_the_count_when_posting_to_github(self):
+        self.assertEqual(self.run_tray(mcp=self.mcp(), can="writers_only")["final"]["mode"], "Post 3 notes to PR 106 on GitHub")
+
+    def test_the_button_reads_note_in_the_singular_for_one_note(self):
+        out = self.run_tray(mcp=self.mcp(), can="writers_only", store=self.one_note())
+        self.assertEqual(out["final"]["mode"], "Post 1 note to PR 106 on GitHub")
+
+    def test_this_page_keeps_its_own_labels(self):
+        stored = {self.KEY: "page"}
+        self.assertEqual(self.run_tray(mcp=self.mcp(), can="available", store=stored)["final"]["mode"], "Send 3 notes to Claude")
+        self.assertEqual(self.run_tray(mcp=self.mcp(), can="writers_only", store=stored)["final"]["mode"], "Post 3 comments")
+
+    # 2. the default and the stored choice
+    def test_the_owner_posts_to_this_page_by_default(self):
+        out = self.run_tray(mcp=self.mcp(), can="available")["final"]
+        self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("true", "false", "Send 3 notes to Claude"))
+
+    def test_a_viewer_who_is_not_the_owner_posts_to_github_by_default_when_it_is_available(self):
+        out = self.run_tray(mcp=self.mcp(), can="writers_only")["final"]
+        self.assertEqual((out["page"]["checked"], out["github"]["checked"]), ("false", "true"))
+
+    def test_a_stored_page_choice_wins_over_the_default_of_a_non_owner(self):
+        out = self.run_tray(mcp=self.mcp(), can="writers_only", store={self.KEY: "page"})["final"]
+        self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("true", "false", "Post 3 comments"))
+
+    def test_a_stored_github_choice_wins_over_the_default_of_the_owner(self):
+        out = self.run_tray(mcp=self.mcp(), can="available", store={self.KEY: "github"})["final"]
+        self.assertEqual((out["github"]["checked"], out["mode"]), ("true", "Post 3 notes to PR 106 on GitHub"))
+
+    def test_a_github_choice_stays_when_no_connector_answers_and_the_button_copies_a_gh_command(self):
+        out = self.run_tray(mcp=None, can="available", store={self.KEY: "github"})["final"]
+        self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("false", "true", "Copy gh command for 3 notes"))
+
+    def test_clicking_a_destination_selects_and_stores_it(self):
+        out = self.run_tray(mcp=self.mcp(), can="available", clicks=[".tr-github"])
+        self.assertEqual((out["final"]["github"]["checked"], out["store"][self.KEY]), ("true", "github"))
+        out = self.run_tray(mcp=self.mcp(), can="writers_only", clicks=[".tr-page"])
+        self.assertEqual((out["final"]["page"]["checked"], out["store"][self.KEY], out["final"]["mode"]), ("true", "page", "Post 3 comments"))
+
+    # 3. the lines a review comment may sit on
+    def comments(self, out):
+        return [c["input"] for c in out["calls"]["mcp"] if c["tool"] == "add_comment_to_pending_review"]
+
+    def test_a_note_in_the_diff_posts_as_a_line_comment_on_the_head_side(self):
+        a = self.comments(self.posting(ranges={"src/A.java": [[1, 20]]}))
+        self.assertEqual(a[0], {"owner": "acme", "repo": "widgets", "pullNumber": 106, "path": "src/A.java", "body": "Rename this.",
+                                "subjectType": "LINE", "line": 3, "side": "RIGHT"})
+
+    def test_a_note_over_several_lines_posts_with_its_start(self):
+        a = self.comments(self.posting())[1]
+        self.assertEqual((a["subjectType"], a["startLine"], a["startSide"], a["line"], a["side"]), ("LINE", 5, "RIGHT", 9, "RIGHT"))
+
+    def test_a_note_outside_the_diff_posts_as_a_file_comment_quoting_its_lines(self):
+        a = self.comments(self.posting(ranges={"src/A.java": [[1, 9]]}))
+        self.assertEqual(a[2]["subjectType"], "FILE")
+        self.assertEqual(a[2]["body"], "Missing null check.\n\nLines 12 to 12 of `src/A.java`:\n```java\nreturn a.b();\n```")
+        self.assertFalse({"line", "side", "startLine", "startSide"} & set(a[2]))
+        self.assertEqual([c["subjectType"] for c in a[:2]], ["LINE", "LINE"])
+
+    def test_a_note_that_spans_a_gap_between_ranges_posts_as_a_file_comment(self):
+        a = self.comments(self.posting(ranges={"src/A.java": [[1, 6], [8, 20]]}))
+        self.assertEqual([c["subjectType"] for c in a], ["LINE", "FILE", "LINE"])
+
+    def test_a_note_in_a_file_the_diff_does_not_show_posts_as_a_file_comment(self):
+        self.assertEqual({c["subjectType"] for c in self.comments(self.posting(ranges={}))}, {"FILE"})
+
+    def test_the_tray_says_how_many_notes_go_as_file_comments(self):
+        out = self.run_tray(ranges={"src/A.java": [[1, 9]]}, mcp=self.mcp(), can="writers_only")["final"]
+        self.assertEqual((out["filesHidden"], out["files"]), (False, "1 of 3 notes is outside the diff and goes in as a file comment."))
+        out = self.run_tray(ranges={}, mcp=self.mcp(), can="writers_only")["final"]
+        self.assertEqual(out["files"], "3 of 3 notes are outside the diff and go in as file comments.")
+
+    def test_the_tray_says_nothing_about_file_comments_when_every_note_is_in_the_diff(self):
+        self.assertTrue(self.run_tray(mcp=self.mcp(), can="writers_only")["final"]["filesHidden"])
+
+    def test_the_tray_says_nothing_about_file_comments_when_posting_to_this_page(self):
+        self.assertTrue(self.run_tray(ranges={}, mcp=self.mcp(), can="available")["final"]["filesHidden"])
+
+    # 4. the calls
+    def test_one_pending_review_is_created_on_the_page_head_then_each_note_is_added_then_submitted_as_a_comment(self):
+        out = self.posting()
+        self.assertEqual(self.writes(out), [("pull_request_review_write", "create")] + [("add_comment_to_pending_review", None)] * 3
+                         + [("pull_request_review_write", "submit_pending")])
+        calls = [c for c in out["calls"]["mcp"] if c["tool"] in self.WRITES]
+        self.assertEqual(calls[0]["input"], {"owner": "acme", "repo": "widgets", "pullNumber": 106, "method": "create", "commitID": self.head})
+        self.assertEqual(calls[4]["input"]["event"], "COMMENT")
+        self.assertEqual([c["input"]["body"] for c in calls[1:4]], ["Rename this.", "Why a loop?", "Missing null check."])
+        self.assertEqual({c["server"] for c in calls}, {"GitHub"})
+
+    def test_a_posted_review_is_linked_and_its_notes_leave_the_tray_and_storage(self):
+        full = self.posting()
+        final = full["final"]
+        self.assertEqual(final["status"], "Posted 3 notes. ")
+        self.assertEqual(final["links"], [{"href": "https://github.com/acme/widgets/pull/106#pullrequestreview-9", "target": "_blank",
+                                           "rel": "noopener", "text": "View review on GitHub"}])
+        self.assertEqual(final["listed"], 0)
+        self.assertNotIn(f"pr-focus-notes:{self.head}", full["store"])
+
+    def test_a_review_without_a_url_links_to_the_pull_request_by_its_id_or_plain(self):
+        for review, href in (({"id": 77}, "https://github.com/acme/widgets/pull/106#pullrequestreview-77"), ({}, "https://github.com/acme/widgets/pull/106")):
+            with self.subTest(review=review):
+                out = self.run_tray(mcp=self.mcp(review=review), can="writers_only", clicks=[".tr-send"])
+                self.assertEqual([l["href"] for l in out["final"]["links"]], [href])
+
+    # 5. failures and retry
+    def test_when_the_second_note_fails_the_unsent_notes_stay_and_the_button_offers_the_remaining(self):
+        mcp = self.fails("add_comment_to_pending_review", nth=2, code="rate_limited", message="slow down", retryable=True)
+        out = self.run_tray(mcp=mcp, can="writers_only", clicks=[".tr-send"])["final"]
+        self.assertEqual((out["listed"], out["mode"]), (2, "Post the remaining 2"))
+        self.assertEqual(out["status"], "Could not post to GitHub. slow down GitHub has 1 note in the pending review. Your other notes are kept. You can retry.")
+
+    def test_a_retry_adds_to_the_same_pending_review_and_then_submits_it(self):
+        mcp = self.fails("add_comment_to_pending_review", nth=2, code="rate_limited", message="slow down", retryable=True)
+        out = self.run_tray(mcp=mcp, can="writers_only", clicks=[".tr-send", ".tr-send"])
+        self.assertEqual(self.writes(out), [("pull_request_review_write", "create")] + [("add_comment_to_pending_review", None)] * 4
+                         + [("pull_request_review_write", "submit_pending")])
+        added = [c["input"]["body"] for c in out["calls"]["mcp"] if c["tool"] == "add_comment_to_pending_review"]
+        self.assertEqual(added, ["Rename this.", "Why a loop?", "Why a loop?", "Missing null check."])
+        self.assertEqual((out["final"]["status"], out["final"]["listed"]), ("Posted 3 notes. ", 0))
+
+    def test_a_failure_without_the_retryable_flag_does_not_offer_a_retry(self):
+        out = self.run_tray(mcp=self.fails("add_comment_to_pending_review", nth=1, code="validation", message="bad line"),
+                            can="writers_only", clicks=[".tr-send"])["final"]
+        self.assertNotIn("You can retry", out["status"])
+        self.assertIn("bad line", out["status"])
+
+    def test_when_the_review_cannot_be_created_nothing_is_sent_and_every_note_is_kept(self):
+        out = self.run_tray(mcp=self.fails("pull_request_review_write", nth=1, code="boom", message="no review", retryable=True),
+                            can="writers_only", clicks=[".tr-send"])
+        self.assertEqual(self.writes(out), [("pull_request_review_write", "create")])
+        self.assertEqual((out["final"]["listed"], out["final"]["mode"]), (3, "Post 3 notes to PR 106 on GitHub"))
+        self.assertEqual(out["final"]["status"], "Could not post to GitHub. no review Your notes are kept. You can retry.")
+
+    def test_a_refusal_by_the_user_is_reported_as_a_refusal(self):
+        out = self.run_tray(mcp=self.fails("pull_request_review_write", nth=1, code="consent_denied", message="x"), can="writers_only", clicks=[".tr-send"])
+        self.assertEqual(out["final"]["status"], "Posting to GitHub was refused. Your notes are kept.")
+
+    def test_when_the_submit_fails_the_pending_review_is_submitted_by_the_next_click_without_adding_again(self):
+        mcp = self.fails("pull_request_review_write", nth=2, code="boom", message="no submit")
+        out = self.run_tray(mcp=mcp, can="writers_only", clicks=[".tr-send"])
+        self.assertEqual((out["final"]["mode"], out["final"]["sendDisabled"], out["final"]["listed"]), ("Submit review to PR 106 on GitHub", False, 0))
+        self.assertIn("GitHub has 3 notes in the pending review.", out["final"]["status"])
+        out = self.run_tray(mcp=mcp, can="writers_only", clicks=[".tr-send", ".tr-send"])
+        self.assertEqual(self.writes(out), [("pull_request_review_write", "create")] + [("add_comment_to_pending_review", None)] * 3
+                         + [("pull_request_review_write", "submit_pending")] * 2)
+        self.assertEqual(out["final"]["status"], "Posted 3 notes. ")
+
+    # 6. no connector answers: the tray offers the gh command (see GhCommand for its content)
+    def assert_falls_back(self, out):
+        final = out["final"]
+        self.assertEqual((final["github"]["disabled"], final["github"]["checked"], final["page"]["checked"], final["ghHidden"]), (False, "true", "false", False))
+        self.assertEqual(final["mode"], "Copy gh command for 3 notes")
+        self.assertEqual(self.writes(out), [])
+
+    def test_without_a_connector_grant_the_button_copies_a_gh_command(self):
+        self.assert_falls_back(self.run_tray(mcp=None, can="writers_only"))
+
+    def test_when_every_declared_connector_rejects_the_button_copies_a_gh_command(self):
+        out = self.run_tray(mcp={"servers": {}}, can="writers_only")
+        self.assert_falls_back(out)
+        self.assertEqual([c["server"] for c in out["calls"]["mcp"]], ["GitHub", "GitHub MCP"])
+
+    def test_when_the_viewer_declines_the_connector_consent_the_button_copies_a_gh_command(self):
+        self.assert_falls_back(self.run_tray(mcpDeclined=True, can="writers_only"))
+
+    def test_with_no_declared_connector_the_button_copies_a_gh_command_without_probing(self):
+        out = self.run_tray(servers=[], mcp=self.mcp(), can="writers_only")
+        self.assert_falls_back(out)
+        self.assertEqual(out["calls"]["mcp"], [])
+
+    def test_the_github_option_stays_selectable_without_a_connector(self):
+        out = self.run_tray(mcp=None, can="available", clicks=[".tr-github"])
+        self.assertEqual((out["final"]["github"]["checked"], out["final"]["mode"], out["store"][self.KEY]), ("true", "Copy gh command for 3 notes", "github"))
+
+    def test_the_gh_line_is_hidden_when_a_connector_answers_and_when_this_page_is_the_destination(self):
+        self.assertTrue(self.run_tray(mcp=self.mcp(), can="writers_only")["final"]["ghHidden"])
+        self.assertTrue(self.run_tray(mcp=None, can="available")["final"]["ghHidden"])
+
+    def test_the_gh_line_is_hidden_when_there_are_no_notes(self):
+        self.assertTrue(self.run_tray(mcp=None, can="writers_only", noNotes=True)["final"]["ghHidden"])
+
+    def test_the_button_reads_note_in_the_singular_for_one_note_in_the_fallback(self):
+        self.assertEqual(self.run_tray(mcp=None, can="writers_only", store=self.one_note())["final"]["mode"], "Copy gh command for 1 note")
+
+    def test_the_tray_does_not_warn_of_an_outdated_head_when_no_connector_answered(self):
+        self.assertTrue(self.run_tray(mcp=None, can="writers_only")["final"]["outdatedHidden"])
+
+    def test_the_second_declared_connector_is_used_when_the_first_is_not_connected(self):
+        out = self.run_tray(mcp={"servers": {"GitHub MCP": {"sha": self.head}}}, can="writers_only", clicks=[".tr-send"])
+        self.assertEqual(out["calls"]["mcp"][0]["server"], "GitHub")
+        writes = [c["server"] for c in out["calls"]["mcp"] if c["tool"] in self.WRITES]
+        self.assertEqual(set(writes), {"GitHub MCP"})
+        self.assertEqual(out["final"]["status"], "Posted 3 notes. ")
+
+    def test_named_connectors_are_the_ones_tried(self):
+        out = self.run_tray(servers=["Mine"], mcp={"servers": {"Mine": {"sha": self.head}, "GitHub": {"sha": self.head}}}, can="writers_only", clicks=[".tr-send"])
+        self.assertEqual({c["server"] for c in out["calls"]["mcp"]}, {"Mine"})
+
+    # 7. an outdated page
+    def test_the_tray_warns_when_the_pull_request_head_differs_from_the_page(self):
+        out = self.run_tray(mcp=self.mcp(sha="f" * 40), can="writers_only")
+        self.assertFalse(out["final"]["outdatedHidden"])
+
+    def test_the_tray_does_not_warn_when_the_head_is_the_same(self):
+        self.assertTrue(self.run_tray(mcp=self.mcp(), can="writers_only")["final"]["outdatedHidden"])
+
+    def test_the_tray_does_not_warn_when_this_page_is_the_destination(self):
+        self.assertTrue(self.run_tray(mcp=self.mcp(sha="f" * 40), can="writers_only", store={self.KEY: "page"})["final"]["outdatedHidden"])
+
+    def test_posting_to_an_outdated_pull_request_still_goes_to_the_head_of_the_page(self):
+        out = self.run_tray(mcp=self.mcp(sha="f" * 40), can="writers_only", clicks=[".tr-send"])
+        create = next(c for c in out["calls"]["mcp"] if c["input"].get("method") == "create")
+        self.assertEqual(create["input"]["commitID"], self.head)
+        self.assertEqual(out["final"]["status"], "Posted 3 notes. ")
+
+    # 8. the connector's answer is never markup
+    def test_a_review_url_that_is_not_https_is_not_linked(self):
+        for url in ("javascript:alert(1)", "http://evil.example/x", "<img src=x onerror=alert(1)>"):
+            with self.subTest(url=url):
+                out = self.run_tray(mcp=self.mcp(review={"html_url": url, "id": 5}), can="writers_only", clicks=[".tr-send"])
+                self.assertEqual([l["href"] for l in out["final"]["links"]], ["https://github.com/acme/widgets/pull/106#pullrequestreview-5"])
+                self.assertFalse([m for m in out["markup"] if url in m])
+
+    def test_an_error_message_from_the_connector_is_shown_as_text_and_not_as_markup(self):
+        evil = "<img src=x onerror=alert(1)>"
+        out = self.run_tray(mcp=self.fails("pull_request_review_write", nth=1, code="boom", message=evil), can="writers_only", clicks=[".tr-send"])
+        self.assertIn(evil, out["final"]["status"])
+        self.assertFalse([m for m in out["markup"] if "onerror" in m])
+
+
+class GhCommand(GitHubTrayCase):
+    """The gh command the tray copies when no connector answers. Its heredoc is parsed back here, the command is never run."""
+    WORD = "PRFOCUS_JSON"
+
+    def copy(self, notes=None, ranges=None, **scenario):
+        store = scenario.pop("store", None)
+        if notes is not None:
+            store = {f"pr-focus-notes:{self.head}": json.dumps(notes)}
+        out = self.run_tray(ranges=ranges, mcp=scenario.pop("mcp", None), can="writers_only", clicks=[".tr-send"], store=store, **scenario)
+        return out
+
+    @staticmethod
+    def parse(text):
+        """Returns (command line, delimiter, body lines, parsed JSON) of a `gh api ... <<'WORD'` command."""
+        lines = text.split("\n")
+        m = re.fullmatch(r"(gh api repos/acme/widgets/pulls/106/reviews --method POST --input - )<<'([A-Z_]+)'", lines[0])
+        assert m, lines[0]
+        word = m.group(2)
+        end = lines.index(word)
+        assert lines[end + 1:] == [""], lines[end + 1:]
+        body = lines[1:end]
+        return lines[0], word, body, json.loads("\n".join(body))
+
+    def note(self, id, a, b, body, quote, path="src/A.java"):
+        return dict(id=id, node="n", path=path, lang="java", a=a, b=b, body=body, quote=quote)
+
+    def test_the_command_posts_one_comment_review_on_the_head_of_the_page(self):
+        out = self.copy()
+        text = out["read"]["clipboard"][0]
+        _, word, _, data = self.parse(text)
+        self.assertEqual(word, self.WORD)
+        self.assertEqual((data["commit_id"], data["event"], len(data["comments"])), (self.head, "COMMENT", 3))
+        self.assertEqual(set(data), {"commit_id", "event", "comments"})
+
+    def test_a_single_line_note_is_a_line_comment_and_a_range_adds_its_start(self):
+        data = self.parse(self.copy()["read"]["clipboard"][0])[3]
+        self.assertEqual(data["comments"][0], {"path": "src/A.java", "body": "Rename this.", "line": 3, "side": "RIGHT"})
+        self.assertEqual(data["comments"][1], {"path": "src/A.java", "body": "Why a loop?", "line": 9, "side": "RIGHT", "start_line": 5, "start_side": "RIGHT"})
+
+    def test_a_note_outside_the_diff_is_a_file_comment_quoting_its_lines(self):
+        data = self.parse(self.copy(ranges={"src/A.java": [[1, 9]]})["read"]["clipboard"][0])[3]
+        self.assertEqual(data["comments"][2], {"path": "src/A.java", "subject_type": "file",
+                                               "body": "Missing null check.\n\nLines 12 to 12 of `src/A.java`:\n```java\nreturn a.b();\n```"})
+        self.assertEqual([("line" in c, "subject_type" in c) for c in data["comments"]], [(True, False), (True, False), (False, True)])
+
+    def test_a_note_with_shell_metacharacters_comes_back_unchanged_from_the_heredoc(self):
+        body = 'He said "hi" \\ it costs $5, $HOME, `rm -rf x`, $(id)\nsecond line\n\n  indented \'single\''
+        out = self.copy(notes=[self.note(1, 3, 3, body, ["int a = 1;"])])
+        text = out["read"]["clipboard"][0]
+        _, word, lines, data = self.parse(text)
+        self.assertEqual(data["comments"][0]["body"], body)
+        self.assertEqual(word, self.WORD)
+        self.assertNotIn(word, lines)
+
+    def test_the_delimiter_changes_when_a_note_contains_it(self):
+        for body, expected in ((self.WORD, self.WORD + "_X"), (f"x {self.WORD} {self.WORD}_X y", self.WORD + "_X_X")):
+            with self.subTest(body=body):
+                text = self.copy(notes=[self.note(1, 3, 3, body, ["int a = 1;"])])["read"]["clipboard"][0]
+                _, word, lines, data = self.parse(text)
+                self.assertEqual(word, expected)
+                self.assertNotIn(word, lines)
+                self.assertEqual(data["comments"][0]["body"], body)
+
+    def test_a_note_that_is_a_line_of_its_own_equal_to_the_delimiter_cannot_end_the_heredoc_early(self):
+        body = f"before\n{self.WORD}\nafter"
+        text = self.copy(notes=[self.note(1, 3, 3, body, ["int a = 1;"])])["read"]["clipboard"][0]
+        _, word, lines, data = self.parse(text)
+        self.assertNotEqual(word, self.WORD)
+        self.assertNotIn(word, lines)
+        self.assertEqual(data["comments"][0]["body"], body)
+
+    def test_copying_posts_nothing_and_keeps_the_notes(self):
+        out = self.copy()
+        final = out["final"]
+        self.assertEqual(len(out["read"]["clipboard"]), 1)
+        self.assertEqual((final["listed"], final["mode"], final["promptHidden"]), (3, "Copy gh command for 3 notes", True))
+        self.assertIn(f"pr-focus-notes:{self.head}", out["store"])
+        self.assertEqual(out["calls"]["mcp"], [])
+        self.assertEqual(out["calls"]["creates"], [])
+        self.assertEqual(final["status"], "Copied the gh command for 3 notes. Nothing is posted until you run it.")
+
+    def test_a_refused_clipboard_shows_the_command_in_a_text_box(self):
+        for clipboard in ("fail", "none"):
+            with self.subTest(clipboard=clipboard):
+                out = self.copy(clipboard=clipboard)
+                final = out["final"]
+                self.assertFalse(final["promptHidden"])
+                self.assertEqual(final["status"], "The browser would not copy it. The command is selected, copy it by hand.")
+                self.assertEqual(out["read"]["clipboard"], [])
+                self.assertEqual(final["listed"], 3)
+                self.assertEqual(self.parse(final["promptValue"])[3]["commit_id"], self.head)
+
+    def test_when_a_connector_answers_the_notes_are_posted_and_no_command_is_copied(self):
+        out = self.posting()
+        self.assertEqual(out["read"]["clipboard"], [])
+        self.assertEqual(self.writes(out)[-1], ("pull_request_review_write", "submit_pending"))
+        self.assertTrue(out["final"]["ghHidden"])
+
+    def test_the_second_connector_answering_still_posts(self):
+        out = self.run_tray(mcp={"servers": {"GitHub MCP": {"sha": self.head}}}, can="writers_only", clicks=[".tr-send"])
+        self.assertEqual(out["read"]["clipboard"], [])
+        self.assertEqual(out["final"]["status"], "Posted 3 notes. ")
 
 
 if __name__ == "__main__":

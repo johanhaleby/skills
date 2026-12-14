@@ -65,46 +65,57 @@ def evidence(src):
 HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
-def parse_diff(text):
+def parse_diff(text, include_new=False):
     """{path: dict(new, added, removed)} from a `git diff -U0`. `added` is the ranges [first, last] of head lines the change adds or
     alters, `removed` the points [after, count] where a hunk only deletes lines, `after` being the head line the deleted lines sat
     below (0 for the top of the file). A hunk that replaces lines is marked as changed and not as removed, since the head has no
     line to show the old ones against. A file the change adds has `new` set and no ranges, since every line of it is added."""
-    out, path, new, body, body_old, body_new = {}, None, False, 0, 0, 0
-    for line in text.splitlines():
-        if body > 0:
-            # A line of a hunk, which may read like a header (an added `++ x` is `+++ x`), so the counts of the hunk header decide
-            if line.startswith("+"):
-                body_new -= 1
-            elif line.startswith("-"):
-                body_old -= 1
-            body = body_new + body_old
-            continue
+    out, path, new, body = {}, None, False, 0
+    for line in text.split("\n"):
         if line.startswith("diff --git "):
-            path, new = None, False
+            path, new, body = None, False, 0
+        elif body > 0 and not line.startswith("@@ "):
+            # A line of a hunk, which may read like a header (an added `++ x` is `+++ x`), so the counts of the hunk header decide
+            if line.startswith(("+", "-")):
+                body -= 1
+            elif line.startswith(" "):
+                body -= 2
         elif line.startswith("--- "):
             new = line[4:] == "/dev/null"
         elif line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
+            path = line[6:].rstrip("\t") if line.startswith("+++ b/") else None
             if path:
                 out[path] = dict(new=new, added=[], removed=[])
         elif path and (m := HUNK.match(line)):
             old = int(m.group(1)) if m.group(1) is not None else 1
             start = int(m.group(2))
             count = int(m.group(3)) if m.group(3) is not None else 1
-            body_old, body_new = old, count
             body = old + count
             f = out[path]
-            if f["new"]:
+            if f["new"] and not include_new:
                 continue
             if count:
-                if f["added"] and f["added"][-1][1] + 1 == start:
-                    f["added"][-1][1] = start + count - 1
+                if f["added"] and f["added"][-1][1] + 1 >= start:
+                    f["added"][-1][1] = max(f["added"][-1][1], start + count - 1)
                 else:
                     f["added"].append([start, start + count - 1])
             elif old:
                 f["removed"].append([start, old])
     return out
+
+
+def commentable_ranges(src, files):
+    text = src.diff_text(context=3)
+    if text is None:
+        ranges = {}
+        for f in files:
+            if f["status"] == "A":
+                count = len(src.text(f["path"]).splitlines())
+                if count:
+                    ranges[f["path"]] = [[1, count]]
+        return ranges
+    diff = parse_diff(text, include_new=True)
+    return {path: f["added"] for path, f in diff.items() if f["added"]}
 
 
 def marks_of(diff, row):
