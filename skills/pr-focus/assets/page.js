@@ -363,7 +363,8 @@
     current = id;
     document.querySelectorAll('.node').forEach(n => n.setAttribute('aria-expanded', n.dataset.id === id));
     drawer.classList.add('open');
-    if (focus) requestAnimationFrame(() => drawer.querySelector('#d-title').focus({preventScroll: true}));
+    // Focus lands on the first card's title, as Alt+Shift+Down from no current card would, and on the drawer title when there are no cards
+    if (focus) requestAnimationFrame(() => { walked = null; if (!step(1, true, false)) drawer.querySelector('#d-title').focus({preventScroll: true}); });
     light();
   }
   function close() {
@@ -438,7 +439,7 @@
   // Page order: each card's title, its "Called from" summary, then its callers while the list is open
   const stopsOf = cardsOnly => cardsOf().flatMap(c => [c.querySelector('h4'),
     ...(cardsOnly ? [] : [...c.querySelectorAll('details.callers > summary, details.callers[open] > .sites > details.site > summary')])]);
-  function step(d, cardsOnly) {
+  function step(d, cardsOnly, scroll = true) {
     const stops = stopsOf(cardsOnly), held = cardHeld(), at = document.activeElement;
     let i = -1;
     if (held) {
@@ -450,7 +451,7 @@
       if (i < 0) i = stops.indexOf(held.querySelector('h4'));
     }
     const to = held ? stops[i + d] : stops[0];
-    if (to) { walked = to.closest('.looks > li'); to.focus({preventScroll: true}); to.scrollIntoView({block: 'nearest'}); }
+    if (to) { walked = to.closest('.looks > li'); to.focus({preventScroll: true}); if (scroll) to.scrollIntoView({block: 'nearest'}); }
     return stops.length > 0;
   }
   document.addEventListener('keydown', ev => {

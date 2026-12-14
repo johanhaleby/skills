@@ -3,7 +3,9 @@
 // where is "first" (a div.first before the map, the Read first row), "after" (a div.after after it, the Docs and config row) or absent (the map).
 // scenario.steps is a list of {focus: label} (focus an element like a click would) or {key: {code, key, alt, shift, ctrl, meta, repeat}, target: label}
 // (the key goes to the focused element unless target names another). Output on stdout: one snapshot per step.
+// A box may also carry cards (how many cards its drawer has, default 2) and code (true gives each card a Show lines button, its excerpt already drawn).
 // Labels: node:ID, d-title, card:TITLE (a card heading in the open drawer), field (a text field outside the drawer), body.
+// The drawer also gets the Previous and Next buttons of the reading order, and a snapshot's shown lists the excerpts that show.
 // Environment assumption: a key on a focused button follows the browser's own rule, Enter that nothing prevented clicks it.
 const vm = require('vm');
 
@@ -44,6 +46,8 @@ class Fake {
   get id() { return this.attrs.id || ''; }
   get childElementCount() { return this.children.length; }
   get parentElement() { return this.parent; }
+  get nextElementSibling() { const s = this.parent && this.parent.children; return s ? s[s.indexOf(this) + 1] || null : null; }
+  click() { (this.doc.listeners.click || []).forEach(f => f({type: 'click', target: this, preventDefault() {}})); }
   get classList() {
     const s = this.cls;
     return {add: c => s.add(c), remove: c => s.delete(c), contains: c => s.has(c), toggle: (c, on) => { (on === undefined ? !s.has(c) : on) ? s.add(c) : s.delete(c); }};
@@ -111,10 +115,12 @@ async function main() {
   doc.activeElement = body;
 
   const ids = scenario.boxes.map(b => b.id);
+  const cardsOf = Object.fromEntries(scenario.boxes.map(b => [b.id, b.cards === undefined ? 2 : b.cards]));
+  const codeOf = Object.fromEntries(scenario.boxes.map(b => [b.id, !!b.code]));
   const data = {
     layerOf: Object.fromEntries(ids.map(i => [i, 0])), imp: [], edges: [], reading: ids, files: {}, sites: {}, icon: {},
     nodes: Object.fromEntries(ids.map(i => [i, {title: `Box ${i}`, n: null, layer: '', sub: '', status: 'changed', files: [], summary: '', why: '',
-      look: [{title: `${i} first`, text: '', why: '', calls: []}, {title: `${i} second`, text: '', why: '', calls: []}]}])),
+      look: ['first', 'second'].slice(0, cardsOf[i]).map((w, k) => ({title: `${i} ${w}`, text: '', why: '', calls: [], ...(codeOf[i] ? {code: {start: 10 + k, end: 12 + k, path: 'f', gh: '#'}} : {})}))}])),
   };
 
   const byId = {};
@@ -133,15 +139,25 @@ async function main() {
     nodeFor[b.id] = n;
   }
   const field = mk('textarea', 'field');
-  // Opening a box fills the drawer with a heading and two cards, the parts the walk of the drawer needs
-  byId.drawer.onHtml = d => {
-    const dh = d.add(new Fake('div')); dh.doc = doc; dh.cls.add('dh');
-    const h = dh.add(new Fake('h2', 'd-title')); h.doc = doc; h.attrs.id = 'd-title'; h.tabIndex = -1;
-    const looks = d.add(new Fake('ol')); looks.doc = doc; looks.cls.add('looks');
-    ['first', 'second'].forEach((w, k) => {
-      const li = looks.add(new Fake('li')); li.doc = doc;
-      const h4 = li.add(new Fake('h4', `card:${w}`)); h4.doc = doc; h4.tabIndex = -1;
-    });
+  // Opening a box fills the drawer from the markup page.js rendered: a heading, the cards with their Show lines buttons, and the reading order buttons
+  byId.drawer.onHtml = (d, v) => {
+    const add = (parent, tag, label) => { const e = parent.add(new Fake(tag, label)); e.doc = doc; return e; };
+    const dh = add(d, 'div'); dh.cls.add('dh');
+    const h = add(dh, 'h2', 'd-title'); h.attrs.id = 'd-title'; h.tabIndex = -1;
+    const looks = add(d, 'ol'); looks.cls.add('looks');
+    for (const m of v.matchAll(/<h4[^>]*>(.*?)<\/h4>/g)) {
+      const li = add(looks, 'li');
+      add(li, 'h4', `card:${m[1].split(' ')[1]}`).tabIndex = -1;
+    }
+    for (const m of v.matchAll(/class="show"[^>]*data-k="(\d+)"/g)) {
+      const li = looks.children[+m[1]];
+      const b = add(li, 'button'); b.cls.add('show'); b.dataset.k = m[1]; b.attrs['aria-expanded'] = 'false'; add(b, 'span').textContent = '';
+      const ex = add(li, 'div'); ex.cls.add('ex'); ex.attrs.id = `ex-${m[1]}`; ex.hidden = true; add(ex, 'div');
+    }
+    const dn = add(d, 'nav'); dn.cls.add('dn');
+    for (const m of v.matchAll(/<button type="button"( class="nx")? data-go="([^"]+)"/g)) {
+      const b = add(dn, 'button'); if (m[1]) b.cls.add('nx'); b.dataset.go = m[2];
+    }
   };
 
   const sandbox = {
@@ -167,6 +183,7 @@ async function main() {
     keyshortcuts: Object.fromEntries(ids.map(i => [i, nodeFor[i].attrs['aria-keyshortcuts'] || null])),
     title: Object.fromEntries(ids.map(i => [i, nodeFor[i].title])),
     hash: sandbox.location.hash,
+    shown: byId.drawer.all().filter(e => /^ex-/.test(e.id) && !e.hidden).map(e => e.id),
   });
   const labelled = l => {
     if (l === 'body') return body;
