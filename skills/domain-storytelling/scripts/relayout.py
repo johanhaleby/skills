@@ -368,6 +368,7 @@ def tidy(doc):
                 s["x"], s["y"] = spot
                 moved.add(sid)
 
+    _fit_frames(shapes, frames, home)
     _redraw(elements, moved)
 
     anchors, linked = {}, set()
@@ -384,7 +385,7 @@ def tidy(doc):
         # A note with no line belongs to the shape drawn nearest it and moves only when it
         # covers something, since nothing says which shape it was meant to stand beside
         anchor = anchors.get(nid) or _nearest_shape(n, shapes)
-        if anchor is None or not _note_astray(n, anchor, shapes, notes, far=nid in linked):
+        if anchor is None or not _note_astray(n, anchor, shapes, notes, arrows, far=nid in linked):
             continue
         spot = _note_spot(n, anchor, shapes, notes, arrows, frames)
         if spot:
@@ -422,11 +423,36 @@ def _nearest_shape(n, shapes):
     return min(shapes.values(), key=lambda s: math.dist(L._centre(L._box(s)), centre))
 
 
-def _note_astray(n, anchor, shapes, notes, far=True):
-    """Whether note n covers a shape or another note, or, when far is set, stands further from
-    anchor than NOTE_GAP or nearer some other shape."""
+def _fit_frames(shapes, frames, home):
+    """Grows each frame round a member that sticks out of it, with story2egn's margins, unless
+    the frame would then take in a shape of another frame or cut into another frame."""
+    for f in frames:
+        members = [s for sid, s in shapes.items() if home[sid] == f["id"]]
+        fb = _frame_box(f)
+        out = [L._extent(m) for m in members if not _within(L._extent(m), fb)]
+        if not out:
+            continue
+        x0 = min([fb[0]] + [e[0] - S.FRAME_SIDE for e in out])
+        y0 = min([fb[1]] + [e[1] - S.FRAME_TOP for e in out])
+        x1 = max([fb[0] + fb[2]] + [e[0] + e[2] + S.FRAME_SIDE for e in out])
+        y1 = max([fb[1] + fb[3]] + [e[1] + e[3] + S.FRAME_BOTTOM for e in out])
+        grown = (x0, y0, x1 - x0, y1 - y0)
+        if any(home[sid] != f["id"] and L._overlap(grown, L._extent(s)) for sid, s in shapes.items()):
+            continue
+        if any(g is not f and L._overlap(grown, _frame_box(g)) and not _within(_frame_box(g), fb)
+               and not _within(fb, _frame_box(g)) for g in frames):
+            continue
+        f["x"], f["y"], f["width"], f["height"] = (int(v) for v in grown)
+
+
+def _note_astray(n, anchor, shapes, notes, arrows, far=True):
+    """Whether note n covers a shape or another note or lies under an arrow, or, when far is
+    set, stands further from anchor than NOTE_GAP or nearer some other shape."""
     box = L._box(n)
     if any(L._overlap(L._inset(box, 2), L._inset(L._extent(s), 2)) for s in shapes.values()):
+        return True
+    under = L._inset(box, 4)
+    if any(L._segment_hits_box(p[i], p[i + 1], under) for p in map(L._points, arrows) for i in range(len(p) - 1)):
         return True
     own = L._gap(box, L._extent(anchor))
     if far and (own > S.NOTE_GAP
@@ -533,19 +559,20 @@ def _rim(box, toward):
 
 
 def _straight(src, dst):
-    """A straight line from src to dst, cut at both ends and aimed at both centres, as Egon stores one."""
+    """A straight line from src to dst, cut at both ends and aimed at both centres, as Egon stores
+    one. At a shape the line starts below its name when it leaves downwards, as story2egn draws it."""
     ca, cb = L._centre(L._box(src)), L._centre(L._box(dst))
-    if L._is_shape(src) and L._is_shape(dst):
-        nodes = []
-        for el in (src, dst):
-            node = S.Node(el["id"], "actor", el.get("name") or "", "")
-            node.cx, node.cy = L._centre(L._box(el))
-            nodes.append(node)
-        start, end = S._below_the_name(nodes[0], *cb), S._below_the_name(nodes[1], *ca)
-    else:
-        start, end = _rim(L._box(src), cb), _rim(L._box(dst), ca)
+    start, end = _cut(src, ca, cb), _cut(dst, cb, ca)
     return [{"original": {"x": int(ca[0]), "y": int(ca[1])}, "x": int(start[0]), "y": int(start[1])},
             {"original": {"x": int(cb[0]), "y": int(cb[1])}, "x": int(end[0]), "y": int(end[1])}]
+
+
+def _cut(el, centre, toward):
+    if not L._is_shape(el):
+        return _rim(L._box(el), toward)
+    node = S.Node(el["id"], "actor", el.get("name") or "", "")
+    node.cx, node.cy = centre
+    return S._below_the_name(node, *toward)
 
 
 GEOMETRY = ("x", "y", "width", "height", "waypoints")

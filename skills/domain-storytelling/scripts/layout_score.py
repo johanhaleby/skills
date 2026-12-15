@@ -19,6 +19,7 @@ import story2egn as S
 ACTOR, WORK_OBJECT = "domainStory:actor", "domainStory:workObject"
 ACTIVITY, CONNECTION = "domainStory:activity", "domainStory:connection"
 NOTE = "domainStory:textAnnotation"
+GROUP = "domainStory:group"
 
 # How far an arrow's end may lie from its shape's icon and name and still be drawn to it
 REACH = 30
@@ -26,12 +27,12 @@ REACH = 30
 # What one of each costs, in pixels of arrow. An arrow or a note's line that doesn't reach its
 # ends isn't drawn at all, as a page leaves the ones it adds with no route, so it costs more than
 # any drawn arrow could. A shape on top of another hides one of them,
-# an arrow through a shape reads as a step it doesn't take, and a crossing makes the reader
-# pick the right line out of two. Length, the longest arrow and a note's distance from its
+# an arrow through a shape reads as a step it doesn't take, a shape that sticks out of its frame
+# reads as half outside it, and a crossing makes the reader pick the right line out of two. Length, the longest arrow and a note's distance from its
 # shape only make the picture harder to scan, so they count per pixel. Each pair of numbered
 # steps drawn against the direction most pairs run in costs 100.
-WEIGHTS = {"undrawn": 10000, "overlaps": 1500, "through_shapes": 400, "crossings": 250, "arrow_length": 1.0,
-           "longest_arrow": 2.0, "note_distance": 2.0, "against_order": 100}
+WEIGHTS = {"undrawn": 10000, "overlaps": 1500, "through_shapes": 400, "outside_frames": 400, "crossings": 250,
+           "arrow_length": 1.0, "longest_arrow": 2.0, "note_distance": 2.0, "against_order": 100}
 
 
 def _is_shape(el):
@@ -202,6 +203,21 @@ def attached(el, by_id):
     return _holds(_end_box(src), points[0], REACH) and _holds(_end_box(dst), points[-1], REACH)
 
 
+def _sticks_out(shape, els):
+    """Whether shape's icon or name reaches past the smallest frame its centre is inside."""
+    cx, cy = _centre(_box(shape))
+    around = [(el.get("width", 0) * el.get("height", 0), (el.get("x", 0), el.get("y", 0), el.get("width", 0),
+                                                         el.get("height", 0)))
+              for el in els if el.get("type") == GROUP
+              and el.get("x", 0) <= cx <= el.get("x", 0) + el.get("width", 0)
+              and el.get("y", 0) <= cy <= el.get("y", 0) + el.get("height", 0)]
+    if not around:
+        return False
+    fx, fy, fw, fh = min(around)[1]
+    x, y, w, h = _extent(shape)
+    return x < fx or y < fy or x + w > fx + fw or y + h > fy + fh
+
+
 def score(doc):
     """The layout's measurements and its cost, lower being better."""
     els = [el for el in doc.get("dst", []) if isinstance(el, dict)]
@@ -254,8 +270,10 @@ def score(doc):
     steps.sort(key=lambda s: s[0])
 
     by_id = {**shapes, **notes}
+    outside = sum(1 for el in shapes.values() if _sticks_out(el, els))
     undrawn = sum(1 for el in arrows + lines if not attached(el, by_id))
-    m = {"undrawn": undrawn, "overlaps": overlaps, "through_shapes": through, "crossings": crossings,
+    m = {"undrawn": undrawn, "overlaps": overlaps, "through_shapes": through, "outside_frames": outside,
+         "crossings": crossings,
          "arrow_length": round(sum(lengths)), "longest_arrow": round(max(lengths, default=0)),
          "note_distance": round(sum(distances)), "against_order": _against_order(steps)}
     m["cost"] = round(sum(WEIGHTS[k] * v for k, v in m.items()))

@@ -638,6 +638,33 @@ class MendsAHandDrawnStoryWithoutBreakingIt(unittest.TestCase):
         box = L._box(by_id(out, "n"))
         self.assertLessEqual(L._gap(box, L._extent(by_id(out, "p"))), L._gap(box, L._extent(by_id(out, "q"))))
 
+    def test_a_note_an_arrow_drawn_again_runs_through_moves_out_of_its_way(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 800, "y": 0},
+                       arrow("a1", "p", "q", "asks"),
+                       {**note("n"), "x": 100, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (100, 30)])]}
+        out, _ = R.relayout(doc)
+        points = L._points(by_id(out, "a1"))
+        self.assertFalse(any(L._segment_hits_box(points[i], points[i + 1], L._inset(L._box(by_id(out, "n")), 4))
+                             for i in range(len(points) - 1)))
+
+    def test_a_frame_grows_round_a_member_that_sticks_out_of_it(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": -10, "y": -10, "width": 75, "height": 75}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "Person"), "x": 0, "y": 0}]}
+        out, _ = R.relayout(doc)
+        self.assertTrue(R._within(L._extent(by_id(out, "p")), R._frame_box(by_id(out, "f"))))
+        self.assertEqual((by_id(out, "p")["x"], by_id(out, "p")["y"]), (0, 0))
+
+    def test_a_note_line_leaving_a_shape_downwards_starts_below_its_name(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "Person"), "x": 0, "y": 0},
+                       {**note("n"), "x": -52, "y": 600},
+                       drawn("l1", "p", "n", [(38, 76), (38, 600)])]}
+        out, _ = R.relayout(doc)
+        start = L._points(by_id(out, "l1"))[0]
+        _, y, _, h = L._extent(by_id(out, "p"))
+        self.assertGreaterEqual(start[1], y + h)
+
     def test_an_element_no_layout_can_place_is_named_whether_or_not_the_layout_changes(self):
         mystery = {"type": "domainStory:mystery", "id": "m"}
         tidy = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0}, mystery]}
