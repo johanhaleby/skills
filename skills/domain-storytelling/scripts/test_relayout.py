@@ -530,6 +530,24 @@ class ScoresALayoutAsDrawn(unittest.TestCase):
         self.assertTrue(L._polylines_cross(bent, [(0, 10), (10, 0)]))
         self.assertFalse(L._polylines_cross([(0, 0), (5, 5), (-5, 5)], [(0, 10), (10, 0)]))
 
+    def test_two_lines_that_cross_where_both_bend_count(self):
+        self.assertTrue(L._polylines_cross([(0, 0), (5, 5), (10, 10)], [(0, 10), (5, 5), (10, 0)]))
+        self.assertFalse(L._polylines_cross([(0, 0), (5, 5), (10, 0)], [(0, 10), (5, 5), (10, 10)]))
+
+    def test_steps_numbered_as_text_are_read_in_order_too(self):
+        actors = [{**shape(k, "actorPerson", k), "x": 400 * i, "y": 0} for i, k in enumerate("abcd")]
+        steps = [{**arrow(f"s{i}", a, b, "", n),
+                  "waypoints": [{"x": 400 * i + 76, "y": 38}, {"x": 400 * i + 400, "y": 38}]}
+                 for i, (a, b, n) in enumerate(zip("abc", "bcd", ["1", "3", "2"]))]
+        self.assertEqual(L.score({"dst": actors + steps})["against_order"], 1)
+
+    def test_two_arrows_between_the_same_shapes_on_one_route_overlap(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 400, "y": 0},
+                       drawn("a1", "p", "q", [(76, 38), (400, 38)]),
+                       drawn("a2", "q", "p", [(400, 38), (76, 38)])]}
+        self.assertEqual(L.score(doc)["overlaps"], 1)
+
 
 class TidiesAHandDrawnStoryInPlace(unittest.TestCase):
     def setUp(self):
@@ -599,6 +617,26 @@ class MendsAHandDrawnStoryWithoutBreakingIt(unittest.TestCase):
         self.assertFalse(covers(by_id(out, "p"), by_id(out, "q")))
         for sid in "pq":
             self.assertTrue(R._within(L._extent(by_id(out, sid)), R._frame_box(frame)), sid)
+
+    def test_a_second_arrow_between_two_shapes_is_drawn_apart_from_the_first(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 400, "y": 0},
+                       drawn("a1", "p", "q", [(76, 38), (400, 38)]),
+                       arrow("a2", "q", "p", "answers")]}
+        out, _ = R.relayout(doc)
+        first, second = L._points(by_id(out, "a1")), L._points(by_id(out, "a2"))
+        self.assertTrue(R._attached(by_id(out, "a2"), out["dst"]))
+        self.assertGreaterEqual(L.to_polyline(L.halfway(second), first), 20)
+
+    def test_a_line_between_two_shapes_is_left_as_drawn(self):
+        stray = drawn("c1", "p", "q", [(0, 0), (0, 0)])
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 400, "y": 0},
+                       drawn("a1", "p", "q", [(76, 38), (400, 38)]), stray,
+                       {**note("n"), "x": 0, "y": 600}, drawn("l1", "p", "n", [(38, 76), (38, 600)])]}
+        out, untouched, _ = R.arrange(doc)
+        self.assertIn("c1", untouched)
+        self.assertEqual(by_id(out, "c1")["waypoints"], stray["waypoints"])
 
     def test_an_element_no_layout_can_place_is_named_whether_or_not_the_layout_changes(self):
         mystery = {"type": "domainStory:mystery", "id": "m"}

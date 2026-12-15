@@ -107,6 +107,9 @@ def _bends_across(p, q):
     bend lies on q rather than either side of it."""
     for i in range(1, len(p) - 1):
         v = p[i]
+        for k in range(1, len(q) - 1):
+            if q[k] == v and _interleave(v, (p[i - 1], p[i + 1]), (q[k - 1], q[k + 1])):
+                return True
         for j in range(len(q) - 1):
             c, d = q[j], q[j + 1]
             if _cross(c, d, v) != 0 or v in (c, d) or not (
@@ -115,6 +118,20 @@ def _bends_across(p, q):
             if _cross(c, d, p[i - 1]) * _cross(c, d, p[i + 1]) < 0:
                 return True
     return False
+
+
+def _interleave(v, ps, qs):
+    """Whether two lines that both bend at v cross there: going round v, one of q's two
+    directions falls between p's two and the other does not. A shared direction is a touch."""
+    def angle(w):
+        return math.atan2(w[1] - v[1], w[0] - v[0])
+    a1, a2 = angle(ps[0]), angle(ps[1])
+    b = [angle(w) for w in qs]
+    if any(abs(math.remainder(x - y, 2 * math.pi)) < 1e-9 for x in b for y in (a1, a2)):
+        return False
+    span = (a2 - a1) % (2 * math.pi)
+    inside = [0 < (x - a1) % (2 * math.pi) < span for x in b]
+    return inside[0] != inside[1]
 
 
 def _segment_hits_box(a, b, box):
@@ -165,6 +182,39 @@ def _end_box(el):
     return _extent(el) if _is_shape(el) else _box(el)
 
 
+def step_number(el):
+    """The sentence number an arrow carries, or None."""
+    n = el.get("number")
+    if n is None or isinstance(n, bool) or n == "":
+        return None
+    try:
+        return int(n)
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_segment(v, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = 0 if dx == dy == 0 else max(0, min(1, ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+    return math.dist(v, (a[0] + t * dx, a[1] + t * dy))
+
+
+def to_polyline(v, p):
+    """How far point v is from polyline p."""
+    return min(_to_segment(v, p[i], p[i + 1]) for i in range(len(p) - 1))
+
+
+def halfway(p):
+    """The point halfway along polyline p."""
+    rest = _length(p) / 2
+    for a, b in zip(p, p[1:]):
+        d = math.dist(a, b)
+        if d >= rest and d > 0:
+            return (a[0] + (b[0] - a[0]) * rest / d, a[1] + (b[1] - a[1]) * rest / d)
+        rest -= d
+    return p[-1]
+
+
 def attached(el, by_id):
     """Whether an arrow or a note's line is drawn from its source to its target."""
     src, dst = by_id.get(el.get("source")), by_id.get(el.get("target"))
@@ -186,6 +236,11 @@ def score(doc):
     boxes = [(eid, _extent(el)) for eid, el in shapes.items()] + [(eid, _box(el)) for eid, el in notes.items()]
     overlaps = sum(1 for i, (_, a) in enumerate(boxes) for _, b in boxes[i + 1:]
                    if _overlap(_inset(a, 2), _inset(b, 2)))
+    # Two arrows between the same shapes drawn along one route read as one
+    overlaps += sum(1 for i, a in enumerate(arrows) for b in arrows[i + 1:]
+                    if {a["source"], a["target"]} == {b["source"], b["target"]}
+                    and len(_points(a)) > 1 and len(_points(b)) > 1
+                    and to_polyline(halfway(_points(a)), _points(b)) < 10)
 
     paths = [(el, _points(el)) for el in arrows]
     lengths = [_length(p) for _, p in paths if len(p) > 1]
@@ -220,8 +275,8 @@ def score(doc):
 
     steps = []
     for el, p in paths:
-        number = el.get("number")
-        if isinstance(number, int) and not isinstance(number, bool) and p:
+        number = step_number(el)
+        if number is not None and p:
             steps.append((number, (sum(x for x, _ in p) / len(p), sum(y for _, y in p) / len(p))))
     steps.sort(key=lambda s: s[0])
 

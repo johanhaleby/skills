@@ -38,15 +38,7 @@ RELATION_VERBS = {"is", "are", "was", "were", "has", "have", "belongs", "owns", 
                   "includes", "holds", "references", "refers", "describes", "becomes"}
 
 
-def _number(el):
-    """The sentence number, or None for an arrow that carries no number."""
-    n = el.get("number")
-    if n is None or isinstance(n, bool) or n == "":
-        return None
-    try:
-        return int(n)
-    except (TypeError, ValueError):
-        return None
+_number = L.step_number
 
 
 def _icon(el):
@@ -402,14 +394,30 @@ def tidy(doc):
 
 
 def _redraw(elements, moved):
-    """Draws again, straight, every arrow and line that touches an element in moved or no longer reaches its ends."""
+    """Draws again every arrow and note line that touches an element in moved or no longer
+    reaches its ends. A line is straight unless another arrow between the same two shapes
+    already runs there, and then it bends to one side of it."""
+    shapes, notes = _shapes(elements), _notes(elements)
     for el in elements:
-        if el.get("type") not in (ACTIVITY, CONNECTION):
+        src, dst = _ends(el, elements)
+        if el.get("type") == ACTIVITY:
+            if el.get("source") not in shapes or el.get("target") not in shapes:
+                continue
+        elif el.get("type") == CONNECTION:
+            ends = {el.get("source"), el.get("target")}
+            if not (ends & set(shapes) and ends & set(notes)):
+                continue
+        else:
             continue
-        if moved & {el.get("source"), el.get("target")} or not _attached(el, elements):
-            src, dst = _ends(el, elements)
-            if src is not None and dst is not None:
-                el["waypoints"] = _straight(src, dst)
+        if not (moved & {el.get("source"), el.get("target")}) and _attached(el, elements):
+            continue
+        routes = [L._points(o) for o in elements if o is not el and o.get("type") == ACTIVITY
+                  and {o.get("source"), o.get("target")} == {el.get("source"), el.get("target")}
+                  and _attached(o, elements)] if el.get("type") == ACTIVITY else []
+        for bend in (0, 40, -40, 80, -80, 120, -120):
+            el["waypoints"] = _straight(src, dst, bend)
+            if all(L.to_polyline(L.halfway(L._points(el)), r) >= 20 for r in routes):
+                break
 
 
 def _nearest_shape(n, shapes):
@@ -522,20 +530,26 @@ def _rim(box, toward):
     return S._box_exit(box, cx, cy, *toward)
 
 
-def _straight(src, dst):
-    """A straight line from src to dst, cut at both ends and aimed at both centres, as Egon stores one."""
+def _straight(src, dst, bend=0):
+    """A line from src to dst, cut at both ends and aimed at both centres, as Egon stores one.
+    With bend it runs through a point that far to the side of the straight line's middle."""
     ca, cb = L._centre(L._box(src)), L._centre(L._box(dst))
+    length = math.dist(ca, cb) or 1
+    mid = ((ca[0] + cb[0]) / 2 - bend * (cb[1] - ca[1]) / length,
+           (ca[1] + cb[1]) / 2 + bend * (cb[0] - ca[0]) / length)
+    toward_b, toward_a = (mid, mid) if bend else (cb, ca)
     if L._is_shape(src) and L._is_shape(dst):
         nodes = []
         for el in (src, dst):
             node = S.Node(el["id"], "actor", el.get("name") or "", "")
             node.cx, node.cy = L._centre(L._box(el))
             nodes.append(node)
-        start, end = S._below_the_name(nodes[0], *cb), S._below_the_name(nodes[1], *ca)
+        start, end = S._below_the_name(nodes[0], *toward_b), S._below_the_name(nodes[1], *toward_a)
     else:
-        start, end = _rim(L._box(src), cb), _rim(L._box(dst), ca)
-    return [{"original": {"x": int(ca[0]), "y": int(ca[1])}, "x": int(start[0]), "y": int(start[1])},
-            {"original": {"x": int(cb[0]), "y": int(cb[1])}, "x": int(end[0]), "y": int(end[1])}]
+        start, end = _rim(L._box(src), toward_b), _rim(L._box(dst), toward_a)
+    middle = [{"x": int(mid[0]), "y": int(mid[1])}] if bend else []
+    return ([{"original": {"x": int(ca[0]), "y": int(ca[1])}, "x": int(start[0]), "y": int(start[1])}]
+            + middle + [{"original": {"x": int(cb[0]), "y": int(cb[1])}, "x": int(end[0]), "y": int(end[1])}])
 
 
 GEOMETRY = ("x", "y", "width", "height", "waypoints")
