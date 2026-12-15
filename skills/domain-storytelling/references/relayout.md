@@ -25,7 +25,7 @@ An element whose geometry did not move is left out of the patch, so a story that
 
 | The story | What `relayout.py` does |
 | --- | --- |
-| Drawn by hand, with no more than a quarter of its shapes stacked on another shape, and at least half of its arrows and note lines reaching their ends | Keeps every shape where it is. Pushes a shape that overlaps another to the nearest free spot in its own frame. Moves a note that is more than 120 px from its shape, nearer another shape, or on top of something, to the nearest free spot beside its shape that no arrow crosses. Draws again, straight, each arrow and note line whose end moved or that doesn't reach its ends |
+| Drawn by hand, with no more than a quarter of its shapes stacked on another shape, and at least half of its arrows and note lines reaching their ends | Keeps every shape where it is. Pushes a shape that overlaps another to the nearest free spot in its own frame. Moves a note that is on top of something, or a note with a line that is more than 120 px from its shape or nearer another shape, to the nearest free spot beside its shape that no arrow crosses. A note without a line belongs to the nearest shape. Keeps every shape wholly inside its frame. Draws again, straight, each arrow and note line whose end moved or that doesn't reach its ends |
 | Stacked or undrawn, the way a page leaves shapes it adds with no position and arrows it adds with no route | Draws the whole story from blank with `story2egn.py`'s layout |
 
 ## The score

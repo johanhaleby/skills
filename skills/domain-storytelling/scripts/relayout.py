@@ -229,17 +229,26 @@ def arrange(doc):
     """
     if not isinstance(doc, dict) or not isinstance(doc.get("dst"), list):
         raise ValueError("not an Egon v3 story: expected an object with a 'dst' list")
-    if _usable([el for el in doc["dst"] if isinstance(el, dict)]):
-        out, untouched = tidy(doc), []
-    else:
-        out, untouched = _from_blank(doc)
+    elements = [el for el in doc["dst"] if isinstance(el, dict)]
+    untouched = _unplaced(elements)
+    out = tidy(doc) if _usable(elements) else _from_blank(doc)[0]
     before, after = L.score(doc)["cost"], L.score(out)["cost"]
     if after < before:
         return out, untouched, None
     if out == doc:
-        return copy.deepcopy(doc), [], "the drawing is already tidy"
-    return copy.deepcopy(doc), [], (f"the drawing is already tidy: arranging it scored {after}, "
-                                    f"no better than the {before} it has")
+        return copy.deepcopy(doc), untouched, "the drawing is already tidy"
+    return copy.deepcopy(doc), untouched, (f"the drawing is already tidy: arranging it scored {after}, "
+                                           f"no better than the {before} it has")
+
+
+def _unplaced(elements):
+    """The ids of the elements no layout can place, such as an arrow with a missing end or a type it does not know."""
+    nodes, edges, notes, groups = read_story(copy.deepcopy(elements))
+    placed = set(nodes) | {e.eid for e in edges} | {gid for gid, _ in groups}
+    for note in notes:
+        placed.add(note.eid)
+        placed.update(line_id for _, line_id, _ in note.links)
+    return [el.get("id") for el in elements if "type" in el and el.get("id") not in placed]
 
 
 def _from_blank(doc):
@@ -366,23 +375,34 @@ def tidy(doc):
                 s["x"], s["y"] = spot
                 moved.add(sid)
 
-    anchors = {}
+    _redraw(elements, moved)
+
+    anchors, linked = {}, set()
     for el in elements:
         if el.get("type") != CONNECTION:
             continue
         for a, b in ((el.get("source"), el.get("target")), (el.get("target"), el.get("source"))):
             if a in notes and b in shapes:
                 anchors.setdefault(a, shapes[b])
+                linked.add(a)
     arrows = [el for el in elements if el.get("type") == ACTIVITY]
+    placed = set()
     for nid, n in notes.items():
-        anchor = anchors.get(nid)
-        if anchor is None or not _note_astray(n, anchor, shapes, notes):
+        # A note with no line belongs to the shape drawn nearest it and moves only when it
+        # covers something, since nothing says which shape it was meant to stand beside
+        anchor = anchors.get(nid) or _nearest_shape(n, shapes)
+        if anchor is None or not _note_astray(n, anchor, shapes, notes, far=nid in linked):
             continue
         spot = _note_spot(n, anchor, shapes, notes, arrows, frames)
         if spot:
             n["x"], n["y"] = spot
-            moved.add(nid)
+            placed.add(nid)
+    _redraw(elements, placed)
+    return out
 
+
+def _redraw(elements, moved):
+    """Draws again, straight, every arrow and line that touches an element in moved or no longer reaches its ends."""
     for el in elements:
         if el.get("type") not in (ACTIVITY, CONNECTION):
             continue
@@ -390,18 +410,25 @@ def tidy(doc):
             src, dst = _ends(el, elements)
             if src is not None and dst is not None:
                 el["waypoints"] = _straight(src, dst)
-    return out
 
 
-def _note_astray(n, anchor, shapes, notes):
+def _nearest_shape(n, shapes):
+    if not shapes:
+        return None
+    centre = L._centre(L._box(n))
+    return min(shapes.values(), key=lambda s: math.dist(L._centre(L._box(s)), centre))
+
+
+def _note_astray(n, anchor, shapes, notes, far=True):
+    """Whether note n covers a shape or another note, or, when far is set, stands further from
+    anchor than NOTE_GAP or nearer some other shape."""
     box = L._box(n)
-    own = L._gap(box, L._extent(anchor))
-    if own > S.NOTE_GAP:
+    if any(L._overlap(L._inset(box, 2), L._inset(L._extent(s), 2)) for s in shapes.values()):
         return True
-    for s in shapes.values():
-        if s is not anchor and (L._gap(box, L._extent(s)) < own
-                                or L._overlap(L._inset(box, 2), L._inset(L._extent(s), 2))):
-            return True
+    own = L._gap(box, L._extent(anchor))
+    if far and (own > S.NOTE_GAP
+                or any(s is not anchor and L._gap(box, L._extent(s)) < own for s in shapes.values())):
+        return True
     return any(o is not n and L._overlap(L._inset(box, 2), L._inset(L._box(o), 2)) for o in notes.values())
 
 
@@ -430,6 +457,11 @@ def _clear_spot(s, others, frames, frame):
     """The nearest place on the grid for shape s where it overlaps no other shape and stays in its frame."""
     x0, y0 = s.get("x", 0), s.get("y", 0)
     taken = [L._extent(o) for o in others]
+    home = next((f for f in frames if f["id"] == frame), None)
+    inside = {f["id"] for f in frames if _within(L._extent(s), _frame_box(f))
+              or home is not None and _within(_frame_box(home), _frame_box(f))}
+    if home is not None:
+        inside.add(frame)
     for r in range(S.GRID, 40 * S.GRID, S.GRID):
         spots = sorted({(x0 + dx, y0 + dy) for dx in range(-r, r + 1, S.GRID) for dy in (-r, r)}
                        | {(x0 + dx, y0 + dy) for dy in range(-r, r + 1, S.GRID) for dx in (-r, r)},
@@ -439,7 +471,7 @@ def _clear_spot(s, others, frames, frame):
             ext = L._extent(trial)
             if any(L._overlap(_grown(ext, S.GRID), t) for t in taken):
                 continue
-            if _frame_of(trial, frames) != frame:
+            if _frame_of(trial, frames) != frame or not _keeps_frames(ext, frames, inside):
                 continue
             return x, y
     return None

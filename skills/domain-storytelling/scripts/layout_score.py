@@ -96,8 +96,25 @@ def _segments_cross(a, b, c, d):
 
 
 def _polylines_cross(p, q):
-    return any(_segments_cross(p[i], p[i + 1], q[j], q[j + 1])
-               for i in range(len(p) - 1) for j in range(len(q) - 1))
+    if any(_segments_cross(p[i], p[i + 1], q[j], q[j + 1])
+           for i in range(len(p) - 1) for j in range(len(q) - 1)):
+        return True
+    return _bends_across(p, q) or _bends_across(q, p)
+
+
+def _bends_across(p, q):
+    """Whether p crosses q at one of p's own bends, which _segments_cross leaves out since the
+    bend lies on q rather than either side of it."""
+    for i in range(1, len(p) - 1):
+        v = p[i]
+        for j in range(len(q) - 1):
+            c, d = q[j], q[j + 1]
+            if _cross(c, d, v) != 0 or v in (c, d) or not (
+                    min(c[0], d[0]) <= v[0] <= max(c[0], d[0]) and min(c[1], d[1]) <= v[1] <= max(c[1], d[1])):
+                continue
+            if _cross(c, d, p[i - 1]) * _cross(c, d, p[i + 1]) < 0:
+                return True
+    return False
 
 
 def _segment_hits_box(a, b, box):

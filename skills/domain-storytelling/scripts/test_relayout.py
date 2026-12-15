@@ -525,6 +525,12 @@ class ScoresALayoutAsDrawn(unittest.TestCase):
         self.assertGreater(L.score(with_note(600))["cost"], L.score(with_note(120))["cost"])
 
 
+    def test_a_line_that_crosses_another_at_one_of_its_bends_counts(self):
+        bent = [(0, 0), (5, 5), (10, 10)]
+        self.assertTrue(L._polylines_cross(bent, [(0, 10), (10, 0)]))
+        self.assertFalse(L._polylines_cross([(0, 0), (5, 5), (-5, 5)], [(0, 10), (10, 0)]))
+
+
 class TidiesAHandDrawnStoryInPlace(unittest.TestCase):
     def setUp(self):
         self.doc = load(DIGITAL_KEY)
@@ -547,6 +553,62 @@ class TidiesAHandDrawnStoryInPlace(unittest.TestCase):
 
     def test_arranging_it_again_changes_nothing(self):
         self.assertEqual(R.relayout(self.out)[0], self.out)
+
+
+def drawn(eid, source, target, points):
+    return {**(arrow(eid, source, target, "") if eid.startswith("a") else line(eid, source, target)),
+            "waypoints": [{"x": x, "y": y} for x, y in points]}
+
+
+def covers(a, b):
+    return L._overlap(L._inset(L._box(a) if a.get("type") == R.NOTE else L._extent(a), 2),
+                      L._inset(L._box(b) if b.get("type") == R.NOTE else L._extent(b), 2))
+
+
+class MendsAHandDrawnStoryWithoutBreakingIt(unittest.TestCase):
+    def test_a_note_does_not_land_on_an_arrow_drawn_again(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 800, "y": 0},
+                       arrow("a1", "p", "q", "asks"),
+                       {**note("n"), "x": 500, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (500, 30)])]}
+        out, _ = R.relayout(doc)
+        points = L._points(by_id(out, "a1"))
+        self.assertFalse(any(L._segment_hits_box(points[i], points[i + 1], L._box(by_id(out, "n")))
+                             for i in range(len(points) - 1)))
+
+    def test_a_note_that_covers_its_own_shape_moves_off_it(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**note("n"), "x": 60, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (60, 30)])]}
+        out, _ = R.relayout(doc)
+        self.assertFalse(covers(by_id(out, "n"), by_id(out, "p")))
+
+    def test_a_note_with_no_line_that_covers_a_shape_moves_off_it_and_gets_no_line(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**note("n"), "x": 20, "y": 20}]}
+        out, _ = R.relayout(doc)
+        self.assertFalse(covers(by_id(out, "n"), by_id(out, "p")))
+        self.assertEqual(len(out["dst"]), 2)
+
+    def test_a_shape_pushed_apart_stays_wholly_inside_its_frame(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": -20, "y": -20, "width": 140, "height": 400}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 60, "y": 0}]}
+        out, _ = R.relayout(doc)
+        self.assertFalse(covers(by_id(out, "p"), by_id(out, "q")))
+        for sid in "pq":
+            self.assertTrue(R._within(L._extent(by_id(out, sid)), R._frame_box(frame)), sid)
+
+    def test_an_element_no_layout_can_place_is_named_whether_or_not_the_layout_changes(self):
+        mystery = {"type": "domainStory:mystery", "id": "m"}
+        tidy = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0}, mystery]}
+        stacked = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                           {**shape("q", "actorPerson", "Q"), "x": 300, "y": 0},
+                           {**shape("r", "actorPerson", "R"), "x": 600, "y": 0},
+                           {**shape("s", "actorPerson", "S"), "x": 610, "y": 10}, mystery]}
+        for doc in (tidy, stacked):
+            self.assertEqual(R.arrange(doc)[1], ["m"])
 
 
 class NeverReturnsAWorseLayout(unittest.TestCase):
