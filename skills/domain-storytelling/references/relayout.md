@@ -37,7 +37,7 @@ An element whose geometry did not move is left out of the patch, so a story that
 | `undrawn` | Arrows and note lines that don't reach their ends | 10000 |
 | `overlaps` | Pairs of shapes, with their names, and notes that overlap | 1500 |
 | `through_shapes` | Arrows and note lines drawn through a shape or a note other than their own ends | 400 |
-| `outside_frames` | Shapes whose icon or name sticks out of the frame round their centre | 400 |
+| `outside_frames` | Shapes whose icon or name sticks out of their frame, and notes outside the frame of the shape their line joins | 400 |
 | `crossings` | Pairs of arrows, or an arrow and a note line, that cross and share no shape | 250 |
 | `against_order` | Pairs of numbered steps drawn against the direction most pairs run in, right, left, down or up | 100 |
 | `longest_arrow` | Pixels of the longest arrow | 2 |

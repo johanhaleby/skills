@@ -665,6 +665,28 @@ class MendsAHandDrawnStoryWithoutBreakingIt(unittest.TestCase):
         _, y, _, h = L._extent(by_id(out, "p"))
         self.assertGreaterEqual(start[1], y + h)
 
+    def test_a_note_with_no_line_moved_off_a_shape_keeps_that_shape_as_its_nearest(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 90, "y": 100},
+                       {**note("n"), "x": 0, "y": 30}]}
+        out, _ = R.relayout(doc)
+        self.assertEqual(R._nearest_shape(by_id(out, "n"), R._shapes(out["dst"]))["id"], "p")
+
+    def test_a_frame_grows_round_a_member_it_names_outside_it(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": 0, "y": 0, "width": 200, "height": 200,
+                 "children": ["p"]}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "P"), "x": 240, "y": 50}]}
+        out, _ = R.relayout(doc)
+        self.assertTrue(R._within(L._extent(by_id(out, "p")), R._frame_box(by_id(out, "f"))))
+
+    def test_a_note_outside_its_shape_s_frame_comes_inside(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": 0, "y": 0, "width": 400, "height": 300}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "P"), "x": 300, "y": 100},
+                       {**note("n"), "x": 410, "y": 100},
+                       drawn("l1", "p", "n", [(376, 130), (410, 130)])]}
+        out, _ = R.relayout(doc)
+        self.assertTrue(R._within(L._box(by_id(out, "n")), R._frame_box(by_id(out, "f"))))
+
     def test_an_element_no_layout_can_place_is_named_whether_or_not_the_layout_changes(self):
         mystery = {"type": "domainStory:mystery", "id": "m"}
         tidy = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0}, mystery]}

@@ -80,12 +80,6 @@ def _changed(el):
     return str(el.get("pickedColor") or "").lower() == S.ACCENT_EGN
 
 
-def _inside(el, box):
-    cx, cy = el.get("x", 0) + S.HALF, el.get("y", 0) + S.HALF
-    return (box.get("x", 0) <= cx <= box.get("x", 0) + box.get("width", 0)
-            and box.get("y", 0) <= cy <= box.get("y", 0) + box.get("height", 0))
-
-
 def read_story(elements):
     """Nodes, edges, notes and groups keyed by element id, in the order the file lists them.
 
@@ -181,21 +175,7 @@ def read_story(elements):
     return nodes, edges, notes, groups
 
 
-def _frame_of(shape, frames):
-    """The frame a shape is drawn inside.
-
-    Egon keeps no member list on a frame, so unless the file names the members outright,
-    a shape belongs to the frame round its centre, and to the smallest of several.
-    """
-    for el in frames:
-        if shape["id"] in (el.get("children") or el.get("members") or []) \
-                or el["id"] in (shape.get("parent"), shape.get("parentId")):
-            return el["id"]
-    # A frame that lists its members takes no one else
-    around = [el for el in frames if _inside(shape, el) and not (el.get("children") or el.get("members"))]
-    if not around:
-        return None
-    return min(around, key=lambda el: el.get("width", 0) * el.get("height", 0))["id"]
+_frame_of = L.frame_of
 
 
 def _nearest(el, shapes, nodes):
@@ -385,9 +365,9 @@ def tidy(doc):
         # A note with no line belongs to the shape drawn nearest it and moves only when it
         # covers something, since nothing says which shape it was meant to stand beside
         anchor = anchors.get(nid) or _nearest_shape(n, shapes)
-        if anchor is None or not _note_astray(n, anchor, shapes, notes, arrows, far=nid in linked):
+        if anchor is None or not _note_astray(n, anchor, shapes, notes, arrows, frames, far=nid in linked):
             continue
-        spot = _note_spot(n, anchor, shapes, notes, arrows, frames)
+        spot = _note_spot(n, anchor, shapes, notes, arrows, frames, keep_nearest=nid not in linked)
         if spot:
             n["x"], n["y"] = spot
             placed.add(nid)
@@ -445,14 +425,18 @@ def _fit_frames(shapes, frames, home):
         f["x"], f["y"], f["width"], f["height"] = (int(v) for v in grown)
 
 
-def _note_astray(n, anchor, shapes, notes, arrows, far=True):
+def _note_astray(n, anchor, shapes, notes, arrows, frames, far=True):
     """Whether note n covers a shape or another note or lies under an arrow, or, when far is
-    set, stands further from anchor than NOTE_GAP or nearer some other shape."""
+    set, stands outside anchor's frames, further from anchor than NOTE_GAP or nearer some
+    other shape."""
     box = L._box(n)
     if any(L._overlap(L._inset(box, 2), L._inset(L._extent(s), 2)) for s in shapes.values()):
         return True
     under = L._inset(box, 4)
     if any(L._segment_hits_box(p[i], p[i + 1], under) for p in map(L._points, arrows) for i in range(len(p) - 1)):
+        return True
+    if far and not _keeps_frames(box, frames, {f["id"] for f in frames
+                                               if _within(L._box(anchor), _frame_box(f))}):
         return True
     own = L._gap(box, L._extent(anchor))
     if far and (own > S.NOTE_GAP
@@ -506,12 +490,13 @@ def _clear_spot(s, others, frames, frame):
     return None
 
 
-def _note_spot(n, anchor, shapes, notes, arrows, frames):
+def _note_spot(n, anchor, shapes, notes, arrows, frames, keep_nearest=False):
     """The free spot beside anchor nearest where note n is now, or None.
 
     The spot covers nothing, no arrow crosses it or the note's line, and it is inside the
     frames anchor is in and outside the others. A spot no nearer another shape than anchor
-    wins over one that is."""
+    wins over one that is. With keep_nearest, anchor stays the shape nearest the note, as a
+    note with no line has nothing else to say which shape it belongs to."""
     _, _, w, h = L._box(n)
     ax, ay, aw, ah = L._extent(anchor)
     inside = {f["id"] for f in frames if _within(L._box(anchor), _frame_box(f))}
@@ -540,6 +525,8 @@ def _note_spot(n, anchor, shapes, notes, arrows, frames):
                    if t != L._extent(anchor)):
                 continue
             if any(L._polylines_cross(list(line), p) for p in crossable if len(p) > 1):
+                continue
+            if keep_nearest and _nearest_shape({"x": x, "y": y, "width": w, "height": h}, shapes) is not anchor:
                 continue
             own = L._gap(box, L._extent(anchor))
             astray = any(s is not anchor and L._gap(box, L._extent(s)) < own for s in shapes.values())

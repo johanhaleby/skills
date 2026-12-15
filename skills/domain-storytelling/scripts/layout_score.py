@@ -203,19 +203,49 @@ def attached(el, by_id):
     return _holds(_end_box(src), points[0], REACH) and _holds(_end_box(dst), points[-1], REACH)
 
 
-def _sticks_out(shape, els):
-    """Whether shape's icon or name reaches past the smallest frame its centre is inside."""
-    cx, cy = _centre(_box(shape))
-    around = [(el.get("width", 0) * el.get("height", 0), (el.get("x", 0), el.get("y", 0), el.get("width", 0),
-                                                         el.get("height", 0)))
-              for el in els if el.get("type") == GROUP
-              and el.get("x", 0) <= cx <= el.get("x", 0) + el.get("width", 0)
-              and el.get("y", 0) <= cy <= el.get("y", 0) + el.get("height", 0)]
+def _inside(el, box):
+    cx, cy = el.get("x", 0) + S.HALF, el.get("y", 0) + S.HALF
+    return (box.get("x", 0) <= cx <= box.get("x", 0) + box.get("width", 0)
+            and box.get("y", 0) <= cy <= box.get("y", 0) + box.get("height", 0))
+
+
+def frame_of(shape, frames):
+    """The frame a shape is drawn inside.
+
+    Egon keeps no member list on a frame, so unless the file names the members outright,
+    a shape belongs to the frame round its centre, and to the smallest of several.
+    """
+    for el in frames:
+        if shape["id"] in (el.get("children") or el.get("members") or []) \
+                or el["id"] in (shape.get("parent"), shape.get("parentId")):
+            return el["id"]
+    # A frame that lists its members takes no one else
+    around = [el for el in frames if _inside(shape, el) and not (el.get("children") or el.get("members"))]
     if not around:
-        return False
-    fx, fy, fw, fh = min(around)[1]
-    x, y, w, h = _extent(shape)
-    return x < fx or y < fy or x + w > fx + fw or y + h > fy + fh
+        return None
+    return min(around, key=lambda el: el.get("width", 0) * el.get("height", 0))["id"]
+
+
+def _outside_frames(shapes, notes, lines, els):
+    """Shapes whose icon or name reaches past their frame, and notes outside the frame of the
+    shape their line joins."""
+    frames = [el for el in els if el.get("type") == GROUP]
+    by_id = {el["id"]: el for el in frames}
+    def frame_box(shape):
+        f = frame_of(shape, frames)
+        return None if f is None else (by_id[f].get("x", 0), by_id[f].get("y", 0),
+                                       by_id[f].get("width", 0), by_id[f].get("height", 0))
+    def within(inner, outer):
+        return (outer[0] <= inner[0] and outer[1] <= inner[1] and inner[0] + inner[2] <= outer[0] + outer[2]
+                and inner[1] + inner[3] <= outer[1] + outer[3])
+    count = sum(1 for el in shapes.values() if frame_box(el) and not within(_extent(el), frame_box(el)))
+    for el in lines:
+        ends = (el.get("source"), el.get("target"))
+        shape = next((shapes[e] for e in ends if e in shapes), None)
+        note = next((notes[e] for e in ends if e in notes), None)
+        if shape is not None and note is not None and frame_box(shape) and not within(_box(note), frame_box(shape)):
+            count += 1
+    return count
 
 
 def score(doc):
@@ -270,7 +300,7 @@ def score(doc):
     steps.sort(key=lambda s: s[0])
 
     by_id = {**shapes, **notes}
-    outside = sum(1 for el in shapes.values() if _sticks_out(el, els))
+    outside = _outside_frames(shapes, notes, lines, els)
     undrawn = sum(1 for el in arrows + lines if not attached(el, by_id))
     m = {"undrawn": undrawn, "overlaps": overlaps, "through_shapes": through, "outside_frames": outside,
          "crossings": crossings,
