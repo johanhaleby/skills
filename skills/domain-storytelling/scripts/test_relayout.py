@@ -8,6 +8,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
+from unittest import mock
+
+import layout_score as L
 import relayout as R
 import story2egn as S
 
@@ -17,6 +20,9 @@ PAGE = HERE / "fixtures" / "lend-a-book.page.egn"
 GEOMETRY = {"x", "y", "width", "height", "waypoints"}
 FREE_NOTE = "shape_p18"
 FRAMED = HERE / "fixtures" / "framed-library.page.egn"
+# Drawn by hand at the workshop page, and what relayout.py made of it when it always drew from blank
+DIGITAL_KEY = HERE / "fixtures" / "digital-key.hand.egn"
+DIGITAL_KEY_FROM_BLANK = HERE / "fixtures" / "digital-key.from-blank.egn"
 
 
 def page():
@@ -419,13 +425,17 @@ class PrintsOnlyTheGeometryThatMoved(unittest.TestCase):
     def test_a_story_that_is_already_laid_out_gives_an_empty_patch(self):
         self.assertEqual(R.geometry_patch(self.out, R.relayout(self.out)[0]), {})
 
-    def test_an_element_with_one_moved_field_carries_only_that_field(self):
+    def test_a_shape_moved_by_hand_stays_and_only_its_own_lines_are_drawn_again(self):
         moved = json.loads(json.dumps(self.out))
         target = next(el for el in moved["dst"] if el.get("type", "").startswith(R.ACTOR))
-        laid_out_x = target["x"]
         target["x"] += 37
         patch = R.geometry_patch(moved, R.relayout(moved)[0])
-        self.assertEqual(patch[target["id"]], {"x": laid_out_x})
+        self.assertNotIn(target["id"], patch)
+        self.assertTrue(patch)
+        for eid, fields in patch.items():
+            with self.subTest(element=eid):
+                self.assertIn(target["id"], (by_id(moved, eid).get("source"), by_id(moved, eid).get("target")))
+                self.assertEqual(set(fields), {"waypoints"})
 
     def test_the_command_line_prints_the_patch_as_json_and_succeeds(self):
         code, text = self.patch_output(PAGE, "--patch")
@@ -464,6 +474,259 @@ class PrintsOnlyTheGeometryThatMoved(unittest.TestCase):
             code, _ = self.patch_output(PAGE, "--patch", "--out", target)
             self.assertEqual(code, 0)
             self.assertEqual(json.loads(target.read_text(encoding="utf-8")), self.patch)
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def shapes_of(doc):
+    return {el["id"]: (el["x"], el["y"]) for el in doc["dst"]
+            if el.get("type", "").startswith((R.ACTOR, R.WORK_OBJECT))}
+
+
+class ScoresALayoutAsDrawn(unittest.TestCase):
+    def two_arrows(self, second):
+        return {"dst": [
+            {**shape("a", "actorPerson", "A"), "x": 0, "y": 0},
+            {**shape("b", "actorPerson", "B"), "x": 400, "y": 400},
+            {**shape("c", "actorPerson", "C"), "x": 0, "y": 400},
+            {**shape("d", "actorPerson", "D"), "x": 400, "y": 0},
+            {**arrow("ab", "a", "b", "", 1), "waypoints": [{"x": 76, "y": 76}, {"x": 400, "y": 400}]},
+            {**arrow("cd", "c", "d", "", 2), "waypoints": second}]}
+
+    def test_two_arrows_that_cross_count_once(self):
+        crossing = self.two_arrows([{"x": 76, "y": 400}, {"x": 400, "y": 76}])
+        self.assertEqual(L.score(crossing)["crossings"], 1)
+
+    def test_an_arrow_left_at_the_origin_counts_as_undrawn(self):
+        self.assertEqual(L.score(self.two_arrows([{"x": 0, "y": 0}, {"x": 0, "y": 0}]))["undrawn"], 1)
+
+    def test_two_shapes_on_one_spot_overlap(self):
+        self.assertEqual(L.score({"dst": [shape("a", "actorPerson", "A"), shape("b", "actorPerson", "B")]})
+                         ["overlaps"], 1)
+
+    def test_steps_drawn_against_the_reading_direction_count(self):
+        def row(numbers):
+            actors = [{**shape(k, "actorPerson", k), "x": 400 * i, "y": 0} for i, k in enumerate("abcd")]
+            steps = [{**arrow(f"s{i}", a, b, "", n),
+                      "waypoints": [{"x": 400 * i + 76, "y": 38}, {"x": 400 * i + 400, "y": 38}]}
+                     for i, (a, b, n) in enumerate(zip("abc", "bcd", numbers))]
+            return {"dst": actors + steps}
+        self.assertEqual(L.score(row([1, 2, 3]))["against_order"], 0)
+        self.assertEqual(L.score(row([3, 2, 1]))["against_order"], 0)
+        self.assertEqual(L.score(row([1, 3, 2]))["against_order"], 1)
+
+    def test_a_note_far_from_its_shape_costs_more_than_one_beside_it(self):
+        def with_note(x):
+            return {"dst": [{**shape("a", "actorPerson", "A"), "x": 0, "y": 0},
+                            {**note("n"), "x": x, "y": 0},
+                            {**line("l", "a", "n"), "waypoints": [{"x": 76, "y": 30}, {"x": x, "y": 30}]}]}
+        self.assertGreater(L.score(with_note(600))["cost"], L.score(with_note(120))["cost"])
+
+
+    def test_a_line_that_crosses_another_at_one_of_its_bends_counts(self):
+        bent = [(0, 0), (5, 5), (10, 10)]
+        self.assertTrue(L._polylines_cross(bent, [(0, 10), (10, 0)]))
+        self.assertFalse(L._polylines_cross([(0, 0), (5, 5), (-5, 5)], [(0, 10), (10, 0)]))
+
+    def test_two_lines_that_cross_where_both_bend_count(self):
+        self.assertTrue(L._polylines_cross([(0, 0), (5, 5), (10, 10)], [(0, 10), (5, 5), (10, 0)]))
+        self.assertFalse(L._polylines_cross([(0, 0), (5, 5), (10, 0)], [(0, 10), (5, 5), (10, 10)]))
+
+    def test_steps_numbered_as_text_are_read_in_order_too(self):
+        actors = [{**shape(k, "actorPerson", k), "x": 400 * i, "y": 0} for i, k in enumerate("abcd")]
+        steps = [{**arrow(f"s{i}", a, b, "", n),
+                  "waypoints": [{"x": 400 * i + 76, "y": 38}, {"x": 400 * i + 400, "y": 38}]}
+                 for i, (a, b, n) in enumerate(zip("abc", "bcd", ["1", "3", "2"]))]
+        self.assertEqual(L.score({"dst": actors + steps})["against_order"], 1)
+
+
+class TidiesAHandDrawnStoryInPlace(unittest.TestCase):
+    def setUp(self):
+        self.doc = load(DIGITAL_KEY)
+        self.out, self.untouched = R.relayout(self.doc)
+
+    def test_drawing_the_story_from_blank_scores_worse_than_the_hand_layout(self):
+        self.assertGreater(L.score(load(DIGITAL_KEY_FROM_BLANK))["cost"], L.score(self.doc)["cost"])
+
+    def test_the_arranged_story_scores_better_than_the_hand_layout(self):
+        self.assertLess(L.score(self.out)["cost"], L.score(self.doc)["cost"])
+
+    def test_every_shape_stays_where_it_was_drawn(self):
+        self.assertEqual(shapes_of(self.out), shapes_of(self.doc))
+
+    def test_a_note_that_drifted_from_its_shape_comes_back_beside_it(self):
+        note_on_service = "shape_2z9h84tc53"
+        service = by_id(self.out, "shape_1cdla7eu2n")
+        self.assertGreater(L._gap(L._box(by_id(self.doc, note_on_service)), L._extent(service)), S.NOTE_GAP)
+        self.assertLessEqual(L._gap(L._box(by_id(self.out, note_on_service)), L._extent(service)), S.NOTE_GAP)
+
+    def test_arranging_it_again_changes_nothing(self):
+        self.assertEqual(R.relayout(self.out)[0], self.out)
+
+
+def drawn(eid, source, target, points):
+    return {**(arrow(eid, source, target, "") if eid.startswith("a") else line(eid, source, target)),
+            "waypoints": [{"x": x, "y": y} for x, y in points]}
+
+
+def covers(a, b):
+    return L._overlap(L._inset(L._box(a) if a.get("type") == R.NOTE else L._extent(a), 2),
+                      L._inset(L._box(b) if b.get("type") == R.NOTE else L._extent(b), 2))
+
+
+class MendsAHandDrawnStoryWithoutBreakingIt(unittest.TestCase):
+    def test_a_note_does_not_land_on_an_arrow_drawn_again(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 800, "y": 0},
+                       arrow("a1", "p", "q", "asks"),
+                       {**note("n"), "x": 500, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (500, 30)])]}
+        out, _ = R.relayout(doc)
+        points = L._points(by_id(out, "a1"))
+        self.assertFalse(any(L._segment_hits_box(points[i], points[i + 1], L._box(by_id(out, "n")))
+                             for i in range(len(points) - 1)))
+
+    def test_a_note_that_covers_its_own_shape_moves_off_it(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**note("n"), "x": 60, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (60, 30)])]}
+        out, _ = R.relayout(doc)
+        self.assertFalse(covers(by_id(out, "n"), by_id(out, "p")))
+
+    def test_a_note_with_no_line_that_covers_a_shape_moves_off_it_and_gets_no_line(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**note("n"), "x": 20, "y": 20}]}
+        out, _ = R.relayout(doc)
+        self.assertFalse(covers(by_id(out, "n"), by_id(out, "p")))
+        self.assertEqual(len(out["dst"]), 2)
+
+    def test_a_shape_pushed_apart_stays_wholly_inside_its_frame(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": -20, "y": -20, "width": 140, "height": 400}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 60, "y": 0}]}
+        out, _ = R.relayout(doc)
+        self.assertFalse(covers(by_id(out, "p"), by_id(out, "q")))
+        for sid in "pq":
+            self.assertTrue(R._within(L._extent(by_id(out, sid)), R._frame_box(frame)), sid)
+
+    def test_a_line_between_two_shapes_is_left_as_drawn(self):
+        stray = drawn("c1", "p", "q", [(0, 0), (0, 0)])
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 400, "y": 0},
+                       drawn("a1", "p", "q", [(76, 38), (400, 38)]), stray,
+                       {**note("n"), "x": 0, "y": 600}, drawn("l1", "p", "n", [(38, 76), (38, 600)])]}
+        out, untouched, _ = R.arrange(doc)
+        self.assertIn("c1", untouched)
+        self.assertEqual(by_id(out, "c1")["waypoints"], stray["waypoints"])
+
+    def test_arrows_that_lead_nowhere_leave_the_drawn_shapes_where_they_are(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 1400, "y": 900},
+                       drawn("a1", "p", "q", [(76, 76), (1400, 900)]),
+                       arrow("a2", "p", "gone", "asks"), arrow("a3", "gone", "q", "tells")]}
+        out, _ = R.relayout(doc)
+        self.assertEqual([(by_id(out, k)["x"], by_id(out, k)["y"]) for k in "pq"], [(0, 0), (1400, 900)])
+
+    def test_a_note_brought_back_stands_no_nearer_another_shape_than_its_own(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 290, "y": 0},
+                       {**note("n"), "x": 600, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (600, 30)])]}
+        out, _ = R.relayout(doc)
+        box = L._box(by_id(out, "n"))
+        self.assertLessEqual(L._gap(box, L._extent(by_id(out, "p"))), L._gap(box, L._extent(by_id(out, "q"))))
+
+    def test_a_note_an_arrow_drawn_again_runs_through_moves_out_of_its_way(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 800, "y": 0},
+                       arrow("a1", "p", "q", "asks"),
+                       {**note("n"), "x": 100, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (100, 30)])]}
+        out, _ = R.relayout(doc)
+        points = L._points(by_id(out, "a1"))
+        self.assertFalse(any(L._segment_hits_box(points[i], points[i + 1], L._inset(L._box(by_id(out, "n")), 4))
+                             for i in range(len(points) - 1)))
+
+    def test_a_frame_grows_round_a_member_that_sticks_out_of_it(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": -10, "y": -10, "width": 75, "height": 75}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "Person"), "x": 0, "y": 0}]}
+        out, _ = R.relayout(doc)
+        self.assertTrue(R._within(L._extent(by_id(out, "p")), R._frame_box(by_id(out, "f"))))
+        self.assertEqual((by_id(out, "p")["x"], by_id(out, "p")["y"]), (0, 0))
+
+    def test_a_note_line_leaving_a_shape_downwards_starts_below_its_name(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "Person"), "x": 0, "y": 0},
+                       {**note("n"), "x": -52, "y": 600},
+                       drawn("l1", "p", "n", [(38, 76), (38, 600)])]}
+        out, _ = R.relayout(doc)
+        start = L._points(by_id(out, "l1"))[0]
+        _, y, _, h = L._extent(by_id(out, "p"))
+        self.assertGreaterEqual(start[1], y + h)
+
+    def test_a_note_with_no_line_moved_off_a_shape_keeps_that_shape_as_its_nearest(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 90, "y": 100},
+                       {**note("n"), "x": 0, "y": 30}]}
+        out, _ = R.relayout(doc)
+        self.assertEqual(R._nearest_shape(by_id(out, "n"), R._shapes(out["dst"]))["id"], "p")
+
+    def test_a_frame_grows_round_a_member_it_names_outside_it(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": 0, "y": 0, "width": 200, "height": 200,
+                 "children": ["p"]}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "P"), "x": 240, "y": 50}]}
+        out, _ = R.relayout(doc)
+        self.assertTrue(R._within(L._extent(by_id(out, "p")), R._frame_box(by_id(out, "f"))))
+
+    def test_a_note_outside_its_shape_s_frame_comes_inside(self):
+        frame = {"type": R.GROUP, "id": "f", "name": "", "x": 0, "y": 0, "width": 400, "height": 300}
+        doc = {"dst": [frame, {**shape("p", "actorPerson", "P"), "x": 300, "y": 100},
+                       {**note("n"), "x": 410, "y": 100},
+                       drawn("l1", "p", "n", [(376, 130), (410, 130)])]}
+        out, _ = R.relayout(doc)
+        self.assertTrue(R._within(L._box(by_id(out, "n")), R._frame_box(by_id(out, "f"))))
+
+    def test_an_element_no_layout_can_place_is_named_whether_or_not_the_layout_changes(self):
+        mystery = {"type": "domainStory:mystery", "id": "m"}
+        tidy = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0}, mystery]}
+        stacked = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                           {**shape("q", "actorPerson", "Q"), "x": 300, "y": 0},
+                           {**shape("r", "actorPerson", "R"), "x": 600, "y": 0},
+                           {**shape("s", "actorPerson", "S"), "x": 610, "y": 10}, mystery]}
+        for doc in (tidy, stacked):
+            self.assertEqual(R.arrange(doc)[1], ["m"])
+
+
+class NeverReturnsAWorseLayout(unittest.TestCase):
+    def test_no_fixture_comes_back_scoring_worse(self):
+        for path in sorted((HERE / "fixtures").glob("*.egn")):
+            with self.subTest(story=path.name), redirect_stderr(StringIO()):
+                doc = load(path)
+                self.assertLessEqual(L.score(R.relayout(doc)[0])["cost"], L.score(doc)["cost"])
+
+    def test_a_worse_arrangement_is_refused_and_the_story_comes_back_as_it_was(self):
+        doc = load(DIGITAL_KEY)
+        worse = json.loads(json.dumps(doc))
+        for el in worse["dst"]:
+            if el.get("type", "").startswith(R.ACTOR):
+                el["x"], el["y"] = 0, 0
+        with mock.patch.object(R, "tidy", return_value=worse):
+            out, untouched, kept = R.arrange(doc)
+        self.assertEqual(out, doc)
+        self.assertEqual(untouched, [])
+        self.assertIn("already tidy", kept)
+
+    def test_the_command_line_prints_an_empty_patch_and_says_why(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tidied = Path(tmp) / "tidied.egn"
+            tidied.write_text(R.dump(R.relayout(load(DIGITAL_KEY))[0]), encoding="utf-8")
+            out, err = StringIO(), StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = R.main([str(tidied), "--patch"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue()), {})
+        self.assertIn("kept: tidied.egn: the drawing is already tidy", err.getvalue())
 
 
 if __name__ == "__main__":

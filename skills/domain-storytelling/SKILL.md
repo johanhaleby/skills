@@ -120,7 +120,7 @@ Always tell the user the paths that were written. Show the pictures inline if th
 
 ## Laying out an existing story again
 
-When a story's `.egn` already exists and its layout is wrong or out of date, run `scripts/relayout.py` on it rather than generating the story again. It moves the shapes, arrows, notes and frames and keeps every id, name and number, so links to the story's steps keep working. `references/relayout.md` has the command, the `--patch` output and how frames and notes are kept.
+When a story's `.egn` already exists and its layout is wrong or out of date, run `scripts/relayout.py` on it rather than generating the story again. It keeps every id, name and number, so links to the story's steps keep working. A story someone drew by hand keeps its layout and gets tidied, and a story with stacked shapes or undrawn arrows is drawn from blank. It never returns a layout that scores worse than the one it was given. `references/relayout.md` has the command, the `--patch` output, the score and how frames and notes are kept.
 
 ## Reading a story back
 
