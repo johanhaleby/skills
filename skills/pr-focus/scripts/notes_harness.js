@@ -50,6 +50,7 @@ function seedNotes(head) {
   ];
 }
 
+// user: the owner answer follows scenario.can === 'available' unless scenario.notOwner (false), scenario.noUser (use('user') resolves null) or scenario.userThrows is set.
 // mcp: scenario.mcp is null (no connector grant) or {servers: {NAME: {sha, fails: {tool: {error, nth}}}}}. A server not listed is not connected and rejects every call.
 // fails[tool].nth is the 1-based call of that tool that fails (every call when absent). Every attempt is recorded in calls.mcp.
 function makeMcp(opt, calls) {
@@ -113,12 +114,17 @@ async function main() {
   const sandbox = {
     document: doc, console, TextEncoder, JSON, Promise, Date, Math, Map,
     localStorage: {getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; }},
-    location: {protocol: 'http:', pathname: '/', hash: ''},
+    location: {protocol: scenario.protocol || 'http:', pathname: '/', hash: ''},
     matchMedia: () => ({matches: false}), addEventListener() {}, requestAnimationFrame: cb => setImmediate(cb),
     navigator: scenario.clipboard === 'none' ? {} : {clipboard: {writeText: async t => { if (scenario.clipboard === 'fail') throw new Error('denied'); clipboard.push(t); }}},
     setTimeout: () => 0, clearTimeout() {}, scrollX: 0, scrollY: 0,
     claude: {use: async name => {
       if (name === 'mcp') { if (scenario.mcpDeclined) throw {code: 'consent_declined'}; return scenario.mcp ? makeMcp(scenario.mcp, calls) : null; }
+      if (name === 'user') {
+        if (scenario.userThrows) throw new Error('user unavailable');
+        if (scenario.noUser) return null;
+        return {isOwner: async () => scenario.notOwner ? false : scenario.can === 'available'};
+      }
       return name === 'comments' && !scenario.noComments ? makeComments(scenario, calls, cb) : null;
     }},
   };
@@ -130,6 +136,8 @@ async function main() {
   // The tray is the one element appended to the body
   const t = body.children[0];
   const q = s => t.querySelector(s);
+  // The banner is the element appended right after the tray. The state is unset until it has been shown.
+  const banner = () => { const b = body.children[1]; return b ? {state: b.dataset.state || null, text: b.querySelector('.cl-txt').textContent, hidden: b.hidden} : null; };
   q('.tr-prompt').hidden = true; // the markup has it hidden; the stub does not parse markup
   const snap = () => ({
     mode: q('.tr-send').textContent, sendHidden: q('.tr-bar').hidden, sendDisabled: q('.tr-send').disabled,
@@ -140,7 +148,7 @@ async function main() {
     page: {checked: q('.tr-page').getAttribute('aria-checked'), disabled: q('.tr-page').disabled},
     github: {checked: q('.tr-github').getAttribute('aria-checked'), disabled: q('.tr-github').disabled},
     ghHidden: q('.tr-gh').hidden, promptHidden: q('.tr-prompt').hidden, promptValue: q('.tr-prompt').value, outdatedHidden: q('.tr-outdated').hidden,
-    filesHidden: q('.tr-files').hidden, files: q('.tr-files').textContent,
+    filesHidden: q('.tr-files').hidden, files: q('.tr-files').textContent, banner: banner(),
   });
   const out = {initial: snap(), calls};
   for (const step of scenario.clicks || []) {
@@ -151,6 +159,7 @@ async function main() {
   out.final = snap();
   if (scenario.readClick) { await read['read-btn'].onclick(); await settle(); }
   const rb = read['read-btn'];
+  out.banner = banner();
   out.read = {text: rb.textContent, hidden: rb.hidden, clipboard, status: read['read-status'].textContent};
   if (scenario.threads && cb.callbacks) { cb.callbacks.threads(scenario.threads); await settle(); }
   out.store = store;

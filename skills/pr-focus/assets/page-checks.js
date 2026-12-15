@@ -111,7 +111,7 @@
   }
 
   // 4. The drawer
-  // A doc box in the "Read first" row has no arrows and so no chips, so the checked box is one that uses or is used by another
+  // A doc box in the "Background reading" row has no arrows and so no chips, so the checked box is one that uses or is used by another
   const linked = nodes.find(n => D.edges.some(e => e.a === n.dataset.id || e.b === n.dataset.id));
   const first = linked || nodes[0];
   first.scrollIntoView({block: 'center'});

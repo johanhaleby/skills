@@ -1,6 +1,6 @@
 // Runs the real assets/page.js against a small DOM stub to drive the keys that walk the review map.
 // Input on stdin: {js, scenario}. scenario.boxes is [{id, x, y, w, h, where}], the on-screen rectangles of the map's boxes in reading order.
-// where is "first" (a div.first before the map, the Read first row), "after" (a div.after after it, the Docs and config row) or absent (the map).
+// where is "first" (a div.first before the map, the Background reading row), "after" (a div.after after it, the Docs and config row) or absent (the map).
 // scenario.steps is a list of {focus: label} (focus an element like a click would) or {key: {code, key, alt, shift, ctrl, meta, repeat}, target: label}
 // (the key goes to the focused element unless target names another). Output on stdout: one snapshot per step.
 // A box may also carry cards (how many cards its drawer has, default 2) and code (true gives each card a Show lines button, its excerpt already drawn).

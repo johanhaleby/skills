@@ -37,7 +37,7 @@ GITHUB_TOOLS = ["pull_request_review_write", "add_comment_to_pending_review", "p
 
 
 def capabilities(servers):
-    result = {"comments": {"customAnchors": True}}
+    result = {"comments": {"customAnchors": True}, "user": {}}
     if servers:
         result["mcp"] = {"servers": [dict(server=name, tools=GITHUB_TOOLS) for name in servers]}
     return result
@@ -56,6 +56,8 @@ MAP_HOW = ("An arrow points from a class to a class it uses. Green boxes are the
            "Under each piece of code, \"Called from\" lists the functions that call it, each with its own callers, up to the endpoint, listener "
            "or job where the call starts. A dashed arrow labelled \"through X\" is a call through the port X, which this PR doesn't change. A solid "
            "arrow labelled \"uses X\" means the class uses a name X that is declared in the other class's file, and not the class that file is named after.")
+STORIES_HEADING = "Domain stories"
+DRAWER_HEADINGS = ["Uses", "Used by", "Points to check"]
 LEGEND = ["most important", "uses", "uses through code this PR doesn't change", "what the class you point at uses", "what uses it"]
 CYCLE_LABEL = {"new_cycle": "new cycle", "new_mutual": "new mutual dependency", "deepens": "deepens a cycle"}
 STORIES_HOW = ("Red marks what this PR adds or changes. Each story is drawn from the code, so nobody who does the work has checked it. "
@@ -211,22 +213,22 @@ class Page:
         refs = self.diagram_refs()
         read_first = ""
         if first or refs:
-            read_first = (f'<div class="first"><div class="lab"><b>Read first</b><span>{"doc" if not refs else "doc and diagrams"}</span></div><div class="row">'
+            read_first = (f'<div class="first"><div class="lab"><b>Background reading</b><span>{"doc" if not refs else "doc and diagrams"}</span></div><div class="row">'
                           + "".join(self.node_button(i) for i in first) + "".join(refs) + "</div></div>")
         after = self.row("Docs and config", "doc", docs, "after") if docs else ""
         legend = "".join(f'<span><i class="sw {k}"></i>{t}</span>' for k, t in zip(("imp", "dep", "via", "uses", "usedby"), LEGEND))
         if self.cycle_edges():
             legend += '<span><i class="sw cyc"></i>adds to a dependency cycle between boundaries</span>'
         bands = "".join(self.band_html(k) for k in range(len(self.bands)))
-        heading, how = "Each class in its layer", MAP_HOW
+        heading, how = "Classes by layer", MAP_HOW
         if self.unit() == "file":
             # Code with no classes to speak of is drawn file by file
-            heading = "Each file in its band"
+            heading = "Files by band"
             how = MAP_HOW.replace("other class's file", "other file").replace("class", "file")
         blind = "".join(f'\n<p class="rule-note">{esc(n)}</p>' for n in self.f.get("notes", []))
         return f'''<section class="band" style="padding-top:0"><div class="wrap">
 <h2>{heading}</h2>
-<details class="how"><summary>How to read the map</summary><p class="intro">{esc(INTRO[style])} {esc(how)}</p></details>
+<details class="how"><summary>Reading the map</summary><p class="intro">{esc(INTRO[style])} {esc(how)}</p></details>
 <p class="rule-note">{note}</p>{blind}
 <div class="legend" aria-hidden="true">{legend}</div>
 {read_first}
@@ -246,10 +248,10 @@ class Page:
             full = os.path.join(self.dir, s.get("spec") or s["svg"])
             svg = story_svg(full) if s.get("spec") else re.sub(r"^<\?xml[^>]*\?>\s*", "", open(full).read())
             items = "".join(f'<li value="{x["step"]}">{inline(x["text"], self.titles)}</li>' for x in s["where"])
-            figs.append(f'<figure class="story"><div class="pic">{svg}</div><figcaption><b>Where each step lives</b><ol>{items}</ol></figcaption></figure>')
+            figs.append(f'<figure class="story"><div class="pic">{svg}</div><figcaption><b>Step locations</b><ol>{items}</ol></figcaption></figure>')
         intro = " ".join(x for x in (STORIES_HOW, c.get("stories_intro", "")) if x)
         n = len(c["stories"])
-        return (f'<section class="band" style="padding-top:0"><div class="wrap">\n<h2>{"The story" if n == 1 else f"The {n} stories"} this PR changes</h2>\n'
+        return (f'<section class="band" style="padding-top:0"><div class="wrap">\n<h2>{STORIES_HEADING}</h2>\n'
                 f'<p>{inline(intro, self.titles)}</p>\n{"".join(figs)}\n</div></section>')
 
     # --- stored data -------------------------------------------------------------------------------------
@@ -303,10 +305,10 @@ class Page:
             files = ", ".join(f'<a href="{u}">{esc(t)}</a>' for t, u in self.file_links(i))
             num = self.num.get(i, "")
             rows.append(f'<tr><td>{num}</td><td class="file"><a href="#{i}" class="open">{wbr(self.title(i))}</a><small>{files}</small></td>'
-                        f'<td data-l="In plain words">{inline(n["summary"])}</td><td data-l="Look closely at"><ul>{looks}</ul></td></tr>')
+                        f'<td data-l="Summary">{inline(n["summary"])}</td><td data-l="Points to check"><ul>{looks}</ul></td></tr>')
         return f'''<section class="band" style="padding-top:0"><div class="wrap">
-<details class="all"><summary><h2>Every {self.unit()} as a table</h2></summary>
-<div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Class</th><th>In plain words</th><th>Look closely at</th></tr></thead><tbody>
+<details class="all"><summary><h2>{self.unit().capitalize()} table</h2></summary>
+<div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Class</th><th>Summary</th><th>Points to check</th></tr></thead><tbody>
 {"".join(rows)}
 </tbody></table></div></details>
 </div></section>'''
@@ -317,7 +319,7 @@ class Page:
         if self.c.get("skipped"):
             left = '<p class="note">Left out of the map: ' + ", ".join(f'<code>{esc(s["path"])}</code> ({esc(s["reason"])})' for s in self.c["skipped"]) + ".</p>"
         return f'''<section class="band" style="padding-top:0"><div class="wrap">
-<h2>Safe to skim or skip</h2>
+<h2>Changes to skim</h2>
 <ul class="skip">
 {items}
 </ul>
@@ -432,7 +434,7 @@ class Page:
             rule = (f' Convention: <a href="{html.escape(self.f["repo_url"] + c["path"])}#L{c["line"]}" target="_blank" rel="noopener">'
                     f'{esc(c["path"])}:{c["line"]}</a>') if c else ""
             items.append(f'<li><strong>{esc(t["title"])}</strong> {inline(t["text"], self.titles)} {link}.{rule}</li>')
-        return (f'<section class="band tests" style="padding-top:0"><div class="wrap">\n<h2>Tests to look at</h2>\n'
+        return (f'<section class="band tests" style="padding-top:0"><div class="wrap">\n<h2>Notable tests</h2>\n'
                 f'<p class="note">Found by tests.py from mock counts, test levels, transactional code and which tests name each changed class, '
                 f'then read by an agent against the repository\'s test conventions.</p>\n<ul class="skip">{"".join(items)}</ul>\n</div></section>\n')
 
@@ -461,11 +463,46 @@ class Page:
         earlier run cannot switch the action off."""
         return bool(deps.find(deps.PR_READ, vendored=False))
 
+    def oversight_badge(self):
+        """The author's risk and understanding scores from the PR body's oversight block, risk first and larger. Each level is written out and drawn as one to three
+        bars, so it reads without colour, and each reason shows on hover and focus. Shown wherever the block exists, whether or not the read action is."""
+        scores = self.pr.get("oversight")
+        if not scores:
+            return self.review_scope_badge()
+        parts = []
+        for key, name in (("risk", "Risk"), ("understanding", "Understanding")):
+            level, reason = scores[key]["level"], scores[key]["reason"]
+            bars = "<i></i>" * (("low", "medium", "high").index(level) + 1)
+            why = f'<span class="ovs-why" role="tooltip" id="ovs-{key}-why">{esc(reason)}</span>' if reason else ""
+            described = f' tabindex="0" aria-describedby="ovs-{key}-why"' if reason else ""
+            parts.append(f'<span class="ovs-k {key}" data-level="{level}"{described}><span class="ovs-name">{name}</span>'
+                         f'<span class="ovs-bars" aria-hidden="true">{bars}</span><b class="ovs-level">{level.capitalize()}</b>{why}</span>')
+        return f'<div class="ovs" role="group" aria-label="What this change needs from a reader">{"".join(parts)}</div>'
+
+    def review_scope_badge(self):
+        """The review scope from the PR's label, for a PR whose body has no oversight marker: one level, written out and drawn as one to three bars, with
+        a tooltip that says where it comes from and no understanding row."""
+        scope = self.pr.get("review_scope")
+        if not scope or scope.get("level") not in ("low", "medium", "high"):
+            return ""
+        level = scope["level"]
+        bars = "<i></i>" * (("low", "medium", "high").index(level) + 1)
+        return (f'<div class="ovs" role="group" aria-label="What this change needs from a reader"><span class="ovs-k scope" data-level="{level}" tabindex="0" '
+                f'aria-describedby="ovs-scope-why"><span class="ovs-name">Review scope</span><span class="ovs-bars" aria-hidden="true">{bars}</span>'
+                f'<b class="ovs-level">{level.capitalize()}</b><span class="ovs-why" role="tooltip" id="ovs-scope-why">The level comes from the PR\'s review-scope label.</span></span></div>')
+
     def read_action(self):
         """The place for the author's read of this PR, which notes.js fills in when it may be shown."""
         if not self.reads() or not self.pr.get("number") or self.pr.get("authorIsViewer") is False:
             return ""
         return '<p class="read-act"><button type="button" class="ghost" id="read-btn" hidden></button> <span id="read-status" role="status"></span></p>'
+
+    def pr_link(self):
+        """A visible link to the PR above the heading, for a run that has a PR. A --head/--base run has none, so no link."""
+        if not self.github:
+            return ""
+        url = self.pr.get("url") or f'https://github.com/{self.pr["repo"]}/pull/{self.pr["number"]}'
+        return f'<p class="pr-link"><a href="{html.escape(url)}" target="_blank" rel="noopener">PR {esc(str(self.pr["number"]))} on GitHub</a></p>\n' if url.startswith("https://") else ""
 
     # --- the page ----------------------------------------------------------------------------------------
     def render(self):
@@ -473,12 +510,12 @@ class Page:
         data = self.payload()
         ex = c["executive_summary"]
         hero = f'''<section class="band"><div class="wrap">
-<h1>{esc(c["title"])}</h1>
+{self.pr_link()}<h1>{esc(c["title"])}</h1>
 <div class="exec">
 <h2>{esc(ex["heading"])}</h2>
 {"".join(f"<p>{inline(p, self.titles)}</p>" for p in ex["paragraphs"])}
 </div>
-{self.read_action()}
+{self.oversight_badge()}{self.read_action()}
 <p class="note">The links and the code point at the PR head <code>{self.f["head"][:9]}</code>. Tests are left out on purpose, and every other changed file has a box in the map or is named under "Left out of the map".</p>
 </div></section>'''
         scripts = "".join(f'<script src="{HLJS}/languages/{l}.min.js" defer></script>\n' for l in sorted(self.languages & lang.HIGHLIGHT) if l != "plaintext")
@@ -525,9 +562,18 @@ class Page:
         notes = [x["note"] for x in spec.get("actors", []) + spec.get("sentences", []) if x.get("note")]
         return [f'### {spec.get("title", "")}', "", spec.get("description", ""), ""] + [f"- {n}" for n in notes] + ([""] if notes else [])
 
+    def page_headings(self):
+        """The fixed headings and section titles this page shows, which the writing gate and the prose review would otherwise never read."""
+        html_ = "".join(f() for f in (self.stored_section, self.map_section, self.cycles_section,
+                                      self.tests_section, self.table_section, self.skim_section))
+        found = re.findall(r"<(?:h[23]|summary|figcaption><b|div class=\"lab\"><b)(?: [^>]*)?>(?:<h2>)?([^<]+)", html_)
+        found = [t for t in found if not t.startswith("Compatible changes")]
+        stories = [STORIES_HEADING] if self.c.get("stories") else []
+        return list(dict.fromkeys(html.unescape(t) for t in stories + found + DRAWER_HEADINGS))
+
     def prose(self):
-        """The prose written in the content file, for the writing gate. The page's fixed text and the quotes of a source are left
-        out, since content.json can change neither."""
+        """The prose written in the content file, for the writing gate, then the page's fixed headings under one heading of their own.
+        The quotes of a source and the rest of the page's fixed text are left out."""
         c, P = self.c, []
         ex = c["executive_summary"]
         P += [c["title"], "", f'## {ex["heading"]}', ""] + [plain(p) for p in ex["paragraphs"]] + [""]
@@ -548,4 +594,5 @@ class Page:
             P.append("")
         P += [plain(f'{t["title"]}. {t["text"]}') for t in c.get("tests", [])]
         P += [plain(t) for t in c["skim"]["items"]] + [s["reason"] for s in c.get("skipped", [])]
+        P += ["", "## Page headings", ""] + [f"- {t}" for t in self.page_headings()]
         return "\n".join(P) + "\n"

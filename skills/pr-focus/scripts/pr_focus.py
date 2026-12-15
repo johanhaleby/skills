@@ -29,6 +29,7 @@ import deps  # noqa: E402
 import tests  # noqa: E402
 import dispatch as D  # noqa: E402
 import prose_review as PR  # noqa: E402
+import scores  # noqa: E402
 import facts as F  # noqa: E402
 import merge as M  # noqa: E402
 import sources as S  # noqa: E402
@@ -54,9 +55,11 @@ def cmd_facts(a):
     repo = os.path.abspath(a.repo or ".")
     pr = None
     if a.pr:
-        raw = sh(["gh", "pr", "view", str(a.pr), "--json", "number,title,body,url,headRefOid,baseRefName"], repo)
+        raw = sh(["gh", "pr", "view", str(a.pr), "--json", "number,title,body,url,headRefOid,baseRefName,labels"], repo)
         pr = json.loads(raw)
         pr.update(reader_facts(repo, a.pr))
+        pr.update(oversight_facts(pr.get("body")))
+        pr.update(review_scope_facts(pr.pop("labels", None)))
         head, base = a.head or pr["headRefOid"], a.base or f"origin/{pr['baseRefName']}"
         sh(["git", "fetch", "origin", pr["baseRefName"]], repo)
     else:
@@ -92,6 +95,24 @@ def reader_facts(repo, number):
     except Exception:
         pass
     return out
+
+
+def oversight_facts(body):
+    """The author's oversight scores as `{"oversight": ...}`, or nothing when the body has no readable block."""
+    found = scores.compute(body)
+    return dict(oversight=found) if found else {}
+
+
+REVIEW_SCOPE_LABEL = "review-scope:"
+
+
+def review_scope_facts(labels):
+    """The review scope the PR's label gives, as `{"review_scope": {"level", "source": "label"}}`. An unknown level, or two review-scope labels, gives nothing."""
+    found = [(l.get("name") if isinstance(l, dict) else l) for l in labels or []]
+    levels = [n[len(REVIEW_SCOPE_LABEL):] for n in found if isinstance(n, str) and n.startswith(REVIEW_SCOPE_LABEL)]
+    if len(levels) != 1 or levels[0] not in ("low", "medium", "high"):
+        return {}
+    return dict(review_scope=dict(level=levels[0], source="label"))
 
 
 def keep_earlier_facts(out, head):

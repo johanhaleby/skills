@@ -11,6 +11,9 @@ from layers import Classifier, build_bands, common_prefix_all
 DOC_EXT = (".md", ".adoc", ".rst", ".txt")
 CONFIG_EXT = (".yaml", ".yml", ".json", ".xml", ".properties", ".toml", ".gradle", ".kts", ".sql", ".conf", ".tf")
 DOC_DIR = re.compile(r"(^|/)(doc|docs|documentation)/")
+CONFIG_DIR = re.compile(r"(^|/)(conf|config|configs|configuration)/")
+TEST_SOURCE_SET = re.compile(r"(^|/)src/[^/]*[tT]est[^/]*/")
+PROD_CONFIG_DIR = re.compile(r"(^|/)(prod|production)/")
 ARCH_RULE = re.compile(r"layeredArchitecture|onionArchitecture|hexagonal|Architecture\.|assertArchitecture|Layer\(|\.layer\(|resideInAPackage|resideInAnyPackage|resideOutsideOfPackage|definedBy\(|whereLayer|dependOnClassesThat")
 
 
@@ -22,7 +25,9 @@ def changed_lines(f):
     return sum(b - a + 1 for a, b in marks.get("added", [])) + sum(n for _, n in marks.get("removed", []))
 
 def kind_of(path):
-    if lang.is_test(path):
+    """Only source files in a test source set are tests. A config or doc file under a config folder such as `conf/test/` configures the
+    test environment and stays a config file, unless it sits in a `src/test` source set."""
+    if lang.is_test(path) and not (path.endswith(CONFIG_EXT + DOC_EXT) and CONFIG_DIR.search(path) and not TEST_SOURCE_SET.search(path)):
         return "test"
     if lang.is_code(path):
         return "code"
@@ -271,11 +276,17 @@ def lock_hits(facts, path):
     return [h for h in (facts.get("locks") or {}).get("hits", []) if h["path"] == path]
 
 
+def is_production_config(f):
+    """A config file under a `prod` or `production` folder, which can hold the secrets the real system runs with."""
+    return f["kind"] == "config" and f["path"].endswith(CONFIG_EXT) and bool(PROD_CONFIG_DIR.search(f["path"]))
+
+
 def skeleton(facts):
-    """A content file with every changed file as a node and every prose field marked TODO."""
+    """A content file with every changed file as a node and every prose field marked TODO. A production config file gets no node, since its
+    excerpt would put the configuration on a published page, and is listed under `skipped` instead."""
     taken, nodes = set(), []
     for f in facts["files"]:
-        if f["kind"] in ("test",) or f["status"] == "D":
+        if f["kind"] in ("test",) or f["status"] == "D" or is_production_config(f):
             continue
         nodes.append(dict(id=short_id(f["path"], f["kind"], taken), path=f["path"],
                           summary="TODO", why="TODO", looks=[dict(title="TODO", text="TODO", why="TODO", code={"whole": True})]))
@@ -288,7 +299,9 @@ def skeleton(facts):
         title="TODO", architecture=dict(style=facts["architecture"]["detected_style"], source="TODO"),
         executive_summary=dict(heading="TODO", paragraphs=["TODO", "TODO"]),
         stories=[], reading=[n["id"] for n in nodes], read_first=[], skim=dict(items=["TODO"]),
-        skipped=[dict(path=f["path"], reason="deleted") for f in facts["files"] if f["status"] == "D" and f["kind"] != "test"],
+        skipped=[dict(path=f["path"], reason="deleted") for f in facts["files"] if f["status"] == "D" and f["kind"] != "test"]
+                + [dict(path=f["path"], reason="production configuration, left off the page")
+                   for f in facts["files"] if f["status"] != "D" and is_production_config(f)],
         nodes=nodes)
 
 

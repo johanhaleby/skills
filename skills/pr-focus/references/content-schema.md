@@ -12,9 +12,9 @@
 | `executive_summary` | `{heading, paragraphs}`, with plain strings. Two to seven paragraphs. |
 | `stories_intro` | Optional. Added after the fixed text that explains how to read a story. |
 | `stories` | A list of `{spec or svg, where}`. See `stories.md`. Empty only when `stories_skipped` holds the reason there is none. |
-| `read_first` | Node ids of the ADR or doc the change rests on, shown as the "Read first" row. Not skim nodes. |
+| `read_first` | Node ids of the ADR or doc the change rests on, shown as the "Background reading" row. Not skim nodes. |
 | `reading` | Every node that is not `skim`, once each, in the order to read them, starting with `read_first`. |
-| `skim` | `{items}`, a list of sentences for "Safe to skim or skip". |
+| `skim` | `{items}`, a list of sentences for "Changes to skim". |
 | `skipped` | `[{path, reason}]` for a changed file without a box. Every changed non-test file has a node or an entry here. See "Small changes" below. |
 | `nodes` | One box per changed non-test file. |
 | `stored_data` | `{finding id: why}`, for the findings under `stored_data` in `facts.json`. See "Stored data" below. |
@@ -61,6 +61,7 @@ When `facts.json` holds `locks.hits`, each hit is a changed line that adds a loc
 ```
 
 `facts.json` also holds `cycles` and `diagrams`. The page draws them from the facts and `content.json` has nothing to add for them.
+
 
 ## Markup in text
 

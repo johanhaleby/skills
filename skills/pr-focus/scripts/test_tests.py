@@ -299,13 +299,13 @@ class TestsInContentAndPage(unittest.TestCase):
 
     def test_the_page_lists_a_test_entry_with_a_github_link_to_its_lines_and_renders_code_spans(self):
         _, html = self.render(self.entry())
-        self.assertIn("Tests to look at", html)
+        self.assertIn("Notable tests", html)
         self.assertIn(f'href="{self.facts["repo_url"]}{SERVICE}#L2-L4"', html)
         self.assertIn("<code>mockito</code> hides the rollback.", html)
 
     def test_the_page_has_no_tests_section_without_tests_in_the_content(self):
         _, html = self.render()
-        self.assertNotIn("Tests to look at", html)
+        self.assertNotIn("Notable tests", html)
 
     def test_prose_holds_the_title_and_text_of_each_entry(self):
         page, _ = self.render(self.entry())

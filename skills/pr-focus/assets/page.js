@@ -275,7 +275,7 @@
         <ul class="files">${n.files.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${D.icon.ext}${esc(t)} on GitHub</a></li>`).join('')}</ul>
         <p class="sum">${n.summary}</p>${n.why}
         ${rels}
-        <h3>Look closely at</h3>
+        <h3>Points to check</h3>
         <ol class="looks">${looks}</ol>
         <nav class="dn" aria-label="Reading order">
           ${prev ? `<button type="button" data-go="${prev}" aria-keyshortcuts="Alt+P" title="Alt+P">${D.icon.prev}<span>Previous, ${esc(D.nodes[prev].title)}</span><kbd aria-hidden="true">Alt+P</kbd></button>` : ''}
@@ -520,7 +520,7 @@
   // Walking the map. One box holds tabindex 0 and follows focus, so Tab reaches the map in one stop. Alt+Shift and an arrow move to the nearest box that way, measured between box centres on screen, and only while focus is outside the drawer, where Alt+Shift+Up and Down keep stepping card titles. Right and Enter open the focused box, Left closes it
   const MAP_KEYS = 'Alt+Shift+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowUp Alt+Shift+ArrowDown ArrowRight Enter ArrowLeft';
   const MAP_TIP = 'Alt+Shift+arrows move between boxes, Right or Enter opens, Left closes';
-  // The "Read first" and "Docs and config" rows sit outside the map element, so the walk takes boxes from them too, in page order
+  // The "Background reading" and "Docs and config" rows sit outside the map element, so the walk takes boxes from them too, in page order
   const WALK = '.first .node, #map .node, .after .node';
   const walkBoxes = () => [...document.querySelectorAll(WALK)];
   const mapBoxes = () => walkBoxes().filter(n => n.getClientRects().length);

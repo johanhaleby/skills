@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout
+from html import escape as html_escape
 from io import StringIO
 from unittest import mock
 
@@ -316,6 +317,11 @@ class BuiltPage(unittest.TestCase):
         self.assertEqual(self.html.count('class="node'), 4)
         self.assertNotRegex(self.page.prose(), "[\u2013\u2014]")
 
+    def test_prose_ends_with_the_fixed_headings_the_page_shows(self):
+        tail = self.page.prose().split("## Page headings\n", 1)[1]
+        for heading in ("Classes by layer", "Reading the map", "Class table", "Changes to skim", "Points to check"):
+            self.assertIn(f"- {heading}\n", tail)
+
     def test_quoted_reason_links_to_its_line_in_the_file(self):
         self.assertIn("OrderService.java#L", self.html)
 
@@ -324,8 +330,8 @@ class BuiltPage(unittest.TestCase):
         self.assertIn("REST endpoint", self.html)
 
     def test_the_table_of_a_change_with_jvm_code_is_of_classes(self):
-        self.assertIn("Every class as a table", self.html)
-        self.assertNotIn("Every file as a table", self.html)
+        self.assertIn("Class table", self.html)
+        self.assertNotIn("File table", self.html)
 
     def callers_of_first_look(self, callers):
         c = copy.deepcopy(self.content)
@@ -401,6 +407,179 @@ class ReaderFacts(unittest.TestCase):
         self.assertEqual(seen, [(deps.PR_READ, False)])
 
 
+BLOCK = """### What this needs from a reader
+- If it is wrong: high. Charges money twice.
+- New to understand: low. A rename.
+- Not verified: the retry path
+- Start reading at: ChargeService
+<!-- oversight v1 risk=high understanding=low implementer=claude -->"""
+
+
+SCORES = {"oversight": {"risk": {"level": "high", "reason": "Charges money twice."}, "understanding": {"level": "low", "reason": "A rename."}}}
+
+
+class OversightFacts(unittest.TestCase):
+    """The scores facts reads from the PR body with oversight's parser."""
+
+
+    def test_a_body_without_a_block_gives_no_scores(self):
+        for body in ("", None, "Adds a retry."):
+            self.assertEqual(pr_focus.oversight_facts(body), {})
+
+    def test_a_marker_oversight_cannot_read_gives_no_scores(self):
+        self.assertEqual(pr_focus.oversight_facts(BLOCK.replace("risk=high", "risk=severe")), {})
+
+    def test_without_the_oversight_skill_there_are_no_scores(self):
+        with mock.patch.object(deps, "find", return_value=None):
+            self.assertEqual(pr_focus.oversight_facts(BLOCK), {})
+
+
+class OversightBadge(unittest.TestCase):
+    """The badge before the read button."""
+
+    def setUp(self):
+        with_pr_read(self)
+        self.dir = os.path.join(FIXTURES, "layered-java")
+        self.src = DirSource(self.dir)
+        self.facts = facts.compute(self.src)
+        with open(os.path.join(self.dir, "content.json")) as fh:
+            self.content = json.load(fh)
+
+    def page(self, **pr):
+        f = dict(self.facts, pr=dict({"number": 106, "repo": "acme/widgets"}, **pr))
+        return build.Page(self.content, f, self.src, self.dir).render()
+
+    def test_the_badge_writes_each_level_out_and_shows_the_reasons(self):
+        html = self.page(**SCORES)
+        self.assertIn('data-level="high"', html)
+        self.assertIn('<b class="ovs-level">High</b>', html)
+        self.assertIn('<b class="ovs-level">Low</b>', html)
+        self.assertIn("Charges money twice.", html)
+        self.assertLess(html.index('class="ovs"'), html.index('id="read-btn"'))
+        self.assertLess(html.index('class="ovs-k risk"'), html.index('class="ovs-k understanding"'))
+
+    def test_the_badge_shows_without_the_read_button(self):
+        for pr in ({"authorIsViewer": False}, {"authorIsViewer": False, "number": None}):
+            html = self.page(**dict(SCORES, **pr))
+            self.assertIn('class="ovs"', html)
+            self.assertNotIn('id="read-btn"', html)
+
+    def test_the_badge_shows_without_pr_read_installed(self):
+        with mock.patch.object(deps, "find", side_effect=installed()):
+            self.assertIn('class="ovs"', self.page(**SCORES))
+
+    def test_without_scores_there_is_no_badge(self):
+        self.assertNotIn('class="ovs"', self.page())
+        self.assertNotIn('role="tooltip"', self.page())
+
+    def test_a_reason_is_escaped_and_a_missing_one_leaves_no_tooltip(self):
+        scores = {"oversight": {"risk": {"level": "low", "reason": "<b>x</b>"}, "understanding": {"level": "medium", "reason": ""}}}
+        html = self.page(**scores)
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
+        self.assertEqual(html.count('role="tooltip"'), 1)
+
+
+class ReviewScopeBadge(OversightBadge):
+    """The badge a PR gets from its review-scope label when its body has no oversight marker."""
+
+    def test_the_facts_read_one_known_review_scope_label(self):
+        label = lambda n: {"name": n}
+        self.assertEqual(pr_focus.review_scope_facts([label("bug"), label("review-scope:medium")]),
+                         {"review_scope": {"level": "medium", "source": "label"}})
+        for labels in ([], None, [label("review-scope:huge")], [label("review-scope:low"), label("review-scope:high")]):
+            self.assertEqual(pr_focus.review_scope_facts(labels), {}, labels)
+
+    def test_a_label_alone_shows_the_level_without_an_understanding_row(self):
+        html = self.page(review_scope={"level": "high", "source": "label"})
+        self.assertIn("Review scope", html)
+        self.assertIn('<b class="ovs-level">High</b>', html)
+        self.assertEqual(html.count("<i></i>"), 3)
+        self.assertIn("comes from the PR's review-scope label", html)
+        self.assertNotIn("Understanding", html)
+        self.assertNotIn('class="ovs-k risk"', html)
+
+    def test_a_marker_wins_over_the_label(self):
+        html = self.page(review_scope={"level": "low", "source": "label"}, **SCORES)
+        self.assertIn('class="ovs-k risk"', html)
+        self.assertNotIn("Review scope", html)
+
+    def test_a_marker_alone_has_no_review_scope(self):
+        self.assertNotIn("Review scope", self.page(**SCORES))
+
+    def test_neither_marker_nor_label_has_no_badge(self):
+        self.assertNotIn('class="ovs"', self.page())
+        self.assertNotIn('class="ovs"', self.page(review_scope={"level": "extreme", "source": "label"}))
+
+
+class ConfigScope(unittest.TestCase):
+    """Config under a test or production folder."""
+
+    def test_config_under_a_config_test_folder_is_config_not_a_test(self):
+        self.assertEqual(facts.kind_of("app/conf/test/application.properties"), "config")
+        self.assertEqual(facts.kind_of("app/conf/test/README.md"), "doc")
+        self.assertEqual(facts.kind_of("app/src/test/java/OrderTest.java"), "test")
+        self.assertEqual(facts.kind_of("app/src/test/resources/application.properties"), "test")
+
+    def test_production_config_is_skipped_by_default_with_a_reason(self):
+        files = [dict(path=p, kind=facts.kind_of(p), status="M") for p in
+                 ("app/conf/prod/application.properties", "app/conf/production/db.yml", "app/conf/test/application.properties",
+                  "docs/prod/runbook.md")]
+        sk = facts.skeleton(dict(files=files, architecture=dict(detected_style="x"), locks={}))
+        self.assertEqual([n["path"] for n in sk["nodes"]], ["app/conf/test/application.properties", "docs/prod/runbook.md"])
+        self.assertEqual([(s["path"], s["reason"]) for s in sk["skipped"]],
+                         [("app/conf/prod/application.properties", "production configuration, left off the page"),
+                          ("app/conf/production/db.yml", "production configuration, left off the page")])
+
+
+class PrLink(unittest.TestCase):
+    """The link to the pull request above the heading: present for a run with a PR, absent otherwise, and its URL escaped."""
+
+    def setUp(self):
+        with_pr_read(self)
+        self.dir = os.path.join(FIXTURES, "layered-java")
+        self.src = DirSource(self.dir)
+        self.facts = facts.compute(self.src)
+        with open(os.path.join(self.dir, "content.json")) as fh:
+            self.content = json.load(fh)
+
+    def render(self, pr=None):
+        base = {k: v for k, v in self.facts.items() if k != "pr"}
+        if pr is not None:
+            base["pr"] = pr
+        return build.Page(self.content, base, self.src, self.dir).render()
+
+    def test_link_points_at_the_pr_url_when_given(self):
+        html = self.render(pr={"number": 106, "repo": "acme/shop", "url": "https://github.com/acme/shop/pull/106"})
+        self.assertIn('<p class="pr-link"><a href="https://github.com/acme/shop/pull/106" target="_blank" rel="noopener">PR 106 on GitHub</a></p>', html)
+
+    def test_link_falls_back_to_the_repo_and_number_without_a_url(self):
+        html = self.render(pr={"number": 106, "repo": "acme/shop"})
+        self.assertIn('<a href="https://github.com/acme/shop/pull/106" target="_blank" rel="noopener">PR 106 on GitHub</a>', html)
+
+    def test_no_link_without_a_pr(self):
+        self.assertNotIn('class="pr-link"', self.render())
+
+    def test_no_link_without_a_repo(self):
+        self.assertNotIn('class="pr-link"', self.render(pr={"number": 106, "url": "https://github.com/acme/shop/pull/106"}))
+
+    def test_no_link_without_a_number(self):
+        self.assertNotIn('class="pr-link"', self.render(pr={"repo": "acme/shop", "url": "https://github.com/acme/shop/pull/106"}))
+
+    def test_no_link_for_a_non_https_url(self):
+        self.assertNotIn('class="pr-link"', self.render(pr={"number": 106, "repo": "acme/shop", "url": "http://example.invalid/pull/106"}))
+
+    def test_link_comes_before_the_heading(self):
+        html = self.render(pr={"number": 106, "repo": "acme/shop"})
+        self.assertLess(html.index('class="pr-link"'), html.index("<h1>"))
+
+    def test_url_is_html_escaped_in_the_href(self):
+        url = 'https://example.invalid/pull/106?x="1"&y=2'
+        html = self.render(pr={"number": 106, "repo": "acme/shop", "url": url})
+        m = re.search(r'<p class="pr-link"><a href="([^"]*)"', html)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), html_escape(url))
+
+
 class LineNotes(unittest.TestCase):
     """What the page hands the line notes: the head, the file of each excerpt and the capabilities the publisher declares."""
 
@@ -436,7 +615,7 @@ class LineNotes(unittest.TestCase):
         self.assertIn('id="route-data"', self.html)
 
     def test_publisher_declares_comments_only_when_no_connector_is_named(self):
-        self.assertEqual(build.CAPABILITIES, {"comments": {"customAnchors": True}})
+        self.assertEqual(build.CAPABILITIES, {"comments": {"customAnchors": True}, "user": {}})
 
     def test_build_writes_the_capabilities_next_to_the_page(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -447,7 +626,7 @@ class LineNotes(unittest.TestCase):
                 args = type("A", (), {"out": out, "page": None})()
                 self.assertEqual(pr_focus.cmd_build(args), 0)
             with open(os.path.join(out, "capabilities.json")) as fh:
-                self.assertEqual(json.load(fh), {"comments": {"customAnchors": True}})
+                self.assertEqual(json.load(fh), {"comments": {"customAnchors": True}, "user": {}})
 
 
     def test_page_has_no_database_route(self):
@@ -502,6 +681,17 @@ class LineNotes(unittest.TestCase):
     def test_the_read_click_copies_the_command_when_sending_throws(self):
         out = self.run_read(self.read_page(), can="available", sendFails=True)
         self.assertEqual(out["read"]["clipboard"], ["/pr-read acme/widgets#106"])
+        self.assertEqual((out["banner"]["state"], out["banner"]["text"]), ("failed", "Could not reach Claude."))
+
+    def test_the_read_click_shows_the_banner_as_sent_with_the_time(self):
+        out = self.run_read(self.read_page(), can="available")
+        self.assertEqual(out["banner"]["state"], "sent")
+        self.assertRegex(out["banner"]["text"], r"^Asked Claude to record your read of #106\. Sent at \d{1,2}:\d{2}[^.]*\.$")
+
+    def test_the_read_click_shows_no_banner_when_the_session_cannot_receive_it(self):
+        for scenario in ({"can": "off"}, {"can": "writers_only"}, {"noComments": True}):
+            with self.subTest(scenario=scenario):
+                self.assertIsNone(self.run_read(self.read_page(), **scenario)["banner"]["state"])
 
     def test_the_read_command_leaves_the_repository_out_when_it_is_not_known(self):
         out = self.run_read(self.read_page(repo=""), can="off")
@@ -585,6 +775,20 @@ class LineNotes(unittest.TestCase):
         self.assertEqual(out["calls"]["creates"], [])
         self.assertEqual(len(out["calls"]["sends"]), 3)
         self.assertTrue(out["calls"]["sends"][0]["text"].startswith("Reviewer line note 1 of 3"))
+
+    def test_sending_notes_to_claude_shows_the_banner_as_sent_with_the_time(self):
+        out = self.run_notes(can="available", clicks=[".tr-send"])
+        self.assertEqual(out["banner"]["state"], "sent")
+        self.assertRegex(out["banner"]["text"], r"^Sent 3 notes to Claude\. Each answer arrives in a thread at its lines\. Sent at \d{1,2}:\d{2}[^.]*\.$")
+        self.assertFalse(out["banner"]["hidden"])
+        self.assertNotIn("done", out["banner"]["text"].lower())
+
+    def test_a_failed_send_to_claude_shows_the_banner_as_failed(self):
+        out = self.run_notes(can="available", sendFails=True, clicks=[".tr-send"])
+        self.assertEqual((out["banner"]["state"], out["banner"]["text"]), ("failed", "Could not reach Claude. Your notes are kept."))
+
+    def test_there_is_no_banner_before_anything_is_sent(self):
+        self.assertIsNone(self.run_notes(can="available")["initial"]["banner"]["state"])
 
     def test_every_sent_note_carries_the_trust_rules_with_the_batch_intro(self):
         out = self.run_notes(can="available", clicks=[".tr-send"])
@@ -1878,7 +2082,7 @@ class BuiltPageDetails(unittest.TestCase):
         self.assertTrue(m)
         self.assertEqual(html.count('<details class="how"'), 1)
         inner = m.group(1)
-        self.assertTrue(inner.startswith("<summary>How to read the map</summary>"))
+        self.assertTrue(inner.startswith("<summary>Reading the map</summary>"))
         self.assertIn(build.esc(build.INTRO["layered"]), inner)
         self.assertIn(build.esc(build.MAP_HOW), inner)
         for outside in ('<p class="rule-note">', 'class="legend"'):
@@ -3167,14 +3371,14 @@ class PythonContent(unittest.TestCase):
     def test_the_page_builds_with_both_quotes_the_callers_and_file_wording(self):
         html = build.Page(self.content, self.facts, self.src, PYTHON).render()
         for expected in ("Reads the order before anything changes", "the stored order stays untouched", "Called from",
-                         "shop/cli.py#L19-L22", "Each file in its band"):
+                         "shop/cli.py#L19-L22", "Files by band"):
             self.assertIn(expected, html)
-        self.assertNotIn("Each class in its layer", html)
+        self.assertNotIn("Classes by layer", html)
 
     def test_the_table_of_a_change_without_jvm_code_is_of_files(self):
         html = build.Page(self.content, self.facts, self.src, PYTHON).render()
-        self.assertIn("Every file as a table", html)
-        self.assertNotIn("Every class as a table", html)
+        self.assertIn("File table", html)
+        self.assertNotIn("Class table", html)
 
 
 TS = os.path.join(FIXTURES, "ts-app")
@@ -3421,9 +3625,9 @@ class TypeScriptContent(unittest.TestCase):
     def test_the_page_builds_with_both_quotes_the_callers_and_file_wording(self):
         html = build.Page(self.content, self.facts, self.src, TS).render()
         for expected in ("Reads the order before anything changes", "the stored order stays untouched", "Called from",
-                         "src/orders/orders.ts#L", "Each file in its band"):
+                         "src/orders/orders.ts#L", "Files by band"):
             self.assertIn(expected, html)
-        self.assertNotIn("Each class in its layer", html)
+        self.assertNotIn("Classes by layer", html)
 
 
 class LanguageRegistry(unittest.TestCase):
@@ -3679,7 +3883,7 @@ class GenericPage(unittest.TestCase):
     def test_the_page_shows_the_note_and_loads_the_grammars(self):
         html, _ = self.page()
         self.assertIn(f'<p class="rule-note">{self.facts["notes"][0]}</p>', html)
-        self.assertIn("Each file in its band", html)
+        self.assertIn("Files by band", html)
         self.assertIn("languages/bash.min.js", html)
         self.assertIn("languages/clojure.min.js", html)
 
@@ -3783,11 +3987,11 @@ class GitHubCapabilities(unittest.TestCase):
                 return json.load(fh)
 
     def test_capabilities_name_each_connector_with_exactly_the_three_review_tools(self):
-        self.assertEqual(build.capabilities(["Mine", "Other"]), {"comments": {"customAnchors": True},
+        self.assertEqual(build.capabilities(["Mine", "Other"]), {"comments": {"customAnchors": True}, "user": {},
                          "mcp": {"servers": [{"server": "Mine", "tools": TOOLS}, {"server": "Other", "tools": TOOLS}]}})
 
     def test_capabilities_without_a_connector_are_comments_only(self):
-        self.assertEqual(build.capabilities([]), {"comments": {"customAnchors": True}})
+        self.assertEqual(build.capabilities([]), {"comments": {"customAnchors": True}, "user": {}})
 
     def test_the_page_of_a_pull_request_carries_no_connector_unless_one_is_named(self):
         pr = {"number": 106, "repo": "acme/widgets"}
@@ -3802,14 +4006,14 @@ class GitHubCapabilities(unittest.TestCase):
 
     def test_a_build_without_a_named_connector_declares_no_mcp(self):
         declared = self.built({"number": 106, "repo": "acme/widgets"})
-        self.assertEqual(declared, {"comments": {"customAnchors": True}})
+        self.assertEqual(declared, {"comments": {"customAnchors": True}, "user": {}})
         self.assertNotIn("mcp", declared)
 
     def test_a_page_without_a_pull_request_number_or_repository_has_no_github_data_and_no_declaration(self):
         for pr in ({}, {"number": 106}, {"repo": "acme/widgets"}):
             with self.subTest(pr=pr):
                 self.assertNotIn("github", self.notes(pr))
-                self.assertEqual(self.built(pr), {"comments": {"customAnchors": True}})
+                self.assertEqual(self.built(pr), {"comments": {"customAnchors": True}, "user": {}})
 
     def test_the_page_carries_the_commentable_ranges_of_the_diff(self):
         with mock.patch.object(facts, "commentable_ranges", return_value={"a.kt": [[1, 4]]}):
@@ -3984,8 +4188,12 @@ class GitHubTray(GitHubTrayCase):
         self.assertEqual((out["github"]["checked"], out["mode"]), ("true", "Post 3 notes to PR 106 on GitHub"))
 
     def test_a_github_choice_stays_when_no_connector_answers_and_the_button_copies_a_gh_command(self):
-        out = self.run_tray(mcp=None, can="available", store={self.KEY: "github"})["final"]
+        out = self.run_tray(mcp=None, can="writers_only", store={self.KEY: "github"})["final"]
         self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("false", "true", "Copy gh command for 3 notes"))
+
+    def test_an_owner_with_a_github_choice_and_no_connector_is_offered_to_ask_claude_to_post(self):
+        out = self.run_tray(mcp=None, can="available", store={self.KEY: "github"})["final"]
+        self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("false", "true", "Ask Claude to post 3 notes to PR 106"))
 
     def test_clicking_a_destination_selects_and_stores_it(self):
         out = self.run_tray(mcp=self.mcp(), can="available", clicks=[".tr-github"])
@@ -4125,8 +4333,12 @@ class GitHubTray(GitHubTrayCase):
         self.assertEqual(out["calls"]["mcp"], [])
 
     def test_the_github_option_stays_selectable_without_a_connector(self):
-        out = self.run_tray(mcp=None, can="available", clicks=[".tr-github"])
+        out = self.run_tray(mcp=None, can="writers_only", clicks=[".tr-github"])
         self.assertEqual((out["final"]["github"]["checked"], out["final"]["mode"], out["store"][self.KEY]), ("true", "Copy gh command for 3 notes", "github"))
+
+    def test_the_github_option_stays_selectable_for_an_owner_without_a_connector_and_asks_claude_to_post(self):
+        out = self.run_tray(mcp=None, can="available", clicks=[".tr-github"])
+        self.assertEqual((out["final"]["github"]["checked"], out["final"]["mode"], out["store"][self.KEY]), ("true", "Ask Claude to post 3 notes to PR 106", "github"))
 
     def test_the_gh_line_is_hidden_when_a_connector_answers_and_when_this_page_is_the_destination(self):
         self.assertTrue(self.run_tray(mcp=self.mcp(), can="writers_only")["final"]["ghHidden"])
@@ -4182,6 +4394,167 @@ class GitHubTray(GitHubTrayCase):
         out = self.run_tray(mcp=self.fails("pull_request_review_write", nth=1, code="boom", message=evil), can="writers_only", clicks=[".tr-send"])
         self.assertIn(evil, out["final"]["status"])
         self.assertFalse([m for m in out["markup"] if "onerror" in m])
+
+
+    # 7. the owner without a connector asks Claude to post the same review
+    def ask(self, notes=None, **scenario):
+        store = {self.KEY: "github"}
+        if notes is not None:
+            store[f"pr-focus-notes:{self.head}"] = json.dumps(notes)
+        return self.run_tray(mcp=None, can="available", store=store, clicks=[".tr-send"], **scenario)
+
+    @staticmethod
+    def review_of(message):
+        return json.loads(message.split("--input -:\n", 1)[1])
+
+    def test_the_owner_asking_claude_to_post_sends_one_message_with_the_gh_commands_review_and_copies_nothing(self):
+        out = self.ask()
+        self.assertEqual(len(out["calls"]["sends"]), 1)
+        message = out["calls"]["sends"][0]["text"]
+        self.assertNotIn("part 1 of", message)
+        copied = GhCommand.parse(self.run_tray(mcp=None, can="writers_only", clicks=[".tr-send"])["read"]["clipboard"][0])[3]
+        self.assertEqual(self.review_of(message), copied)
+        self.assertEqual(self.review_of(message)["commit_id"], self.head)
+        self.assertEqual(out["read"]["clipboard"], [])
+        self.assertEqual(self.writes(out), [])
+
+    def test_the_notes_leave_the_tray_after_the_ask_and_the_gh_line_stays_hidden(self):
+        full = self.ask()
+        self.assertEqual((full["final"]["listed"], full["final"]["ghHidden"]), (0, True))
+        self.assertNotIn(f"pr-focus-notes:{self.head}", full["store"])
+
+    def test_the_ask_banner_says_sent_with_the_time_and_never_done(self):
+        banner = self.ask()["banner"]
+        self.assertEqual(banner["state"], "sent")
+        self.assertRegex(banner["text"], r"^Asked Claude to post 3 notes to PR 106\. Sent at \d{1,2}:\d{2}[^.]*\.$")
+        self.assertNotIn("done", banner["text"].lower())
+
+    def test_a_failed_ask_keeps_the_notes_shows_failed_and_copies_nothing(self):
+        out = self.ask(sendFails=True)
+        self.assertEqual((out["final"]["listed"], out["final"]["copyHidden"]), (3, False))
+        self.assertIn(f"pr-focus-notes:{self.head}", out["store"])
+        self.assertEqual((out["banner"]["state"], out["banner"]["text"]), ("failed", "Could not reach Claude. Your notes are kept."))
+        self.assertTrue(out["final"]["status"].startswith("Not sent"))
+        self.assertEqual(out["read"]["clipboard"], [])
+
+    def test_a_batch_over_the_message_limit_goes_as_parts_that_together_hold_every_note_once(self):
+        notes = [dict(id=i, node="n", path="src/A.java", lang="java", a=3, b=3, body=f"{i} " + "x" * 900, quote=["int a = 1;"]) for i in range(1, 9)]
+        out = self.ask(notes)
+        messages = [m["text"] for m in out["calls"]["sends"]]
+        n = len(messages)
+        self.assertGreater(n, 1)
+        for i, m in enumerate(messages, 1):
+            self.assertIn(f"(part {i} of {n}: collect every part, then post once after the last)", m)
+            self.assertLessEqual(len(m.encode("utf-8")), 3600)
+        bodies = [c["body"] for m in messages for c in self.review_of(m)["comments"]]
+        self.assertEqual(bodies, [x["body"] for x in notes])
+        self.assertEqual(out["banner"]["state"], "sent")
+        self.assertEqual(out["final"]["listed"], 0)
+
+    def test_a_batch_under_the_limit_is_not_split(self):
+        self.assertEqual(len(self.ask()["calls"]["sends"]), 1)
+
+    def test_a_viewer_who_is_not_the_owner_or_cannot_reach_claude_still_copies_and_sends_nothing(self):
+        for scenario in ({"can": "writers_only"}, {"can": "off"}, {"noComments": True}, {"can": "off", "protocol": "file:"}):
+            with self.subTest(scenario=scenario):
+                out = self.run_tray(mcp=None, store={self.KEY: "github"}, clicks=[".tr-send"], **scenario)
+                self.assertEqual(len(out["read"]["clipboard"]), 1)
+                self.assertEqual(out["calls"]["sends"], [])
+                self.assertEqual((out["final"]["listed"], out["final"]["mode"]), (3, "Copy gh command for 3 notes"))
+                self.assertIsNone(out["banner"]["state"])
+
+
+class SharedEditor(GitHubTrayCase):
+    """An editor of the artifact whom the runtime's `user` says is not the owner."""
+    NOT_OWNER = {"notOwner": True}
+
+    def test_in_the_github_tray_without_a_connector_the_button_copies_the_gh_command_and_sends_nothing(self):
+        out = self.run_tray(mcp=None, can="available", store={self.KEY: "github"}, clicks=[".tr-send"], **self.NOT_OWNER)
+        self.assertEqual(out["initial"]["mode"], "Copy gh command for 3 notes")
+        self.assertEqual(len(out["read"]["clipboard"]), 1)
+        GhCommand.parse(out["read"]["clipboard"][0])
+        self.assertEqual(out["calls"]["sends"], [])
+        self.assertIsNone(out["banner"]["state"])
+
+    def test_the_default_destination_is_github_when_no_choice_is_stored(self):
+        out = self.run_tray(mcp=None, can="available", **self.NOT_OWNER)["final"]
+        self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("false", "true", "Copy gh command for 3 notes"))
+
+    def test_the_default_destination_is_github_with_a_connector_too(self):
+        out = self.run_tray(mcp=self.mcp(), can="available", **self.NOT_OWNER)["final"]
+        self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("false", "true", "Post 3 notes to PR 106 on GitHub"))
+
+    def test_the_read_click_copies_the_command_and_sends_nothing(self):
+        out = self.run_tray(mcp=None, can="available", readClick=True, **self.NOT_OWNER)
+        self.assertEqual(out["read"]["clipboard"], ["/pr-read acme/widgets#106"])
+        self.assertEqual(out["calls"]["sends"], [])
+        self.assertIsNone(out["banner"]["state"])
+
+    def test_the_read_click_says_that_only_the_owner_records_the_read(self):
+        out = self.run_tray(mcp=None, can="available", readClick=True, **self.NOT_OWNER)
+        self.assertEqual(
+            out["read"]["status"],
+            "Copied /pr-read acme/widgets#106, since only the page owner\u2019s click records the read. "
+            "Paste it into a session with Claude, which asks once before it records the read.")
+
+    def test_the_notes_of_this_page_still_go_to_claude_one_by_one(self):
+        out = self.run_tray(mcp=None, can="available", store={self.KEY: "page"}, clicks=[".tr-send"], **self.NOT_OWNER)
+        self.assertEqual(out["initial"]["mode"], "Send 3 notes to Claude")
+        self.assertEqual(len(out["calls"]["sends"]), 3)
+        self.assertTrue(out["calls"]["sends"][0]["text"].startswith("Reviewer line note 1 of 3"))
+
+
+class EditorWhoseOwnerIsUnknown(GitHubTrayCase):
+    """A view that serves no `user`, or whose `user` throws, cannot tell the owner from another editor, so it acts as the owner and the session checks the comment's author."""
+    UNKNOWN = ({"noUser": True}, {"userThrows": True})
+
+    def test_the_default_destination_is_this_page(self):
+        for scenario in self.UNKNOWN:
+            with self.subTest(scenario=scenario):
+                out = self.run_tray(mcp=None, can="available", **scenario)["final"]
+                self.assertEqual((out["page"]["checked"], out["github"]["checked"], out["mode"]), ("true", "false", "Send 3 notes to Claude"))
+
+    def test_in_the_github_tray_without_a_connector_the_button_asks_claude_to_post(self):
+        for scenario in self.UNKNOWN:
+            with self.subTest(scenario=scenario):
+                out = self.run_tray(mcp=None, can="available", store={self.KEY: "github"}, clicks=[".tr-send"], **scenario)
+                self.assertEqual(out["initial"]["mode"], "Ask Claude to post 3 notes to PR 106")
+                self.assertEqual(len(out["calls"]["sends"]), 1)
+                self.assertIn("--input -:", out["calls"]["sends"][0]["text"])
+                self.assertEqual(out["read"]["clipboard"], [])
+
+    def test_the_read_click_sends_the_read_and_copies_nothing(self):
+        for scenario in self.UNKNOWN:
+            with self.subTest(scenario=scenario):
+                out = self.run_tray(mcp=None, can="available", readClick=True, **scenario)
+                self.assertEqual(out["calls"]["sends"], [{"text": f"I have read #106 at {self.head[:9]}"}])
+                self.assertEqual(out["read"]["clipboard"], [])
+
+
+class ReadClickFallbackReason(GitHubTrayCase):
+    COMMAND = "/pr-read acme/widgets#106"
+    PASTE = "Paste it into a session with Claude, which asks once before it records the read."
+
+    def test_the_status_names_that_the_view_cannot_send_to_claude(self):
+        out = self.run_tray(mcp=None, can="off", readClick=True)
+        self.assertEqual(out["read"]["status"], f"Copied {self.COMMAND}, since this view can't send to Claude (off). {self.PASTE}")
+
+    def test_the_status_names_that_sending_failed(self):
+        out = self.run_tray(mcp=None, can="available", readClick=True, sendFails=True)
+        self.assertEqual(out["read"]["clipboard"], [self.COMMAND])
+        self.assertEqual(out["read"]["status"], f"Copied {self.COMMAND}, since Claude could not be reached. {self.PASTE}")
+
+    def test_the_status_without_a_clipboard_names_the_reason_too(self):
+        cases = (
+            ({"can": "off"}, "this view can't send to Claude (off)"),
+            ({"can": "available", "notOwner": True}, "only the page owner\u2019s click records the read"),
+            ({"can": "available", "sendFails": True}, "Claude could not be reached"),
+        )
+        for scenario, why in cases:
+            with self.subTest(scenario=scenario):
+                out = self.run_tray(mcp=None, readClick=True, clipboard="fail", **scenario)
+                self.assertEqual(out["read"]["clipboard"], [])
+                self.assertEqual(out["read"]["status"], f"Run {self.COMMAND} in a session with Claude, since {why}.")
 
 
 class GhCommand(GitHubTrayCase):
