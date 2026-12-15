@@ -193,28 +193,6 @@ def step_number(el):
         return None
 
 
-def _to_segment(v, a, b):
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    t = 0 if dx == dy == 0 else max(0, min(1, ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / (dx * dx + dy * dy)))
-    return math.dist(v, (a[0] + t * dx, a[1] + t * dy))
-
-
-def to_polyline(v, p):
-    """How far point v is from polyline p."""
-    return min(_to_segment(v, p[i], p[i + 1]) for i in range(len(p) - 1))
-
-
-def halfway(p):
-    """The point halfway along polyline p."""
-    rest = _length(p) / 2
-    for a, b in zip(p, p[1:]):
-        d = math.dist(a, b)
-        if d >= rest and d > 0:
-            return (a[0] + (b[0] - a[0]) * rest / d, a[1] + (b[1] - a[1]) * rest / d)
-        rest -= d
-    return p[-1]
-
-
 def attached(el, by_id):
     """Whether an arrow or a note's line is drawn from its source to its target."""
     src, dst = by_id.get(el.get("source")), by_id.get(el.get("target"))
@@ -236,11 +214,6 @@ def score(doc):
     boxes = [(eid, _extent(el)) for eid, el in shapes.items()] + [(eid, _box(el)) for eid, el in notes.items()]
     overlaps = sum(1 for i, (_, a) in enumerate(boxes) for _, b in boxes[i + 1:]
                    if _overlap(_inset(a, 2), _inset(b, 2)))
-    # Two arrows between the same shapes drawn along one route read as one
-    overlaps += sum(1 for i, a in enumerate(arrows) for b in arrows[i + 1:]
-                    if {a["source"], a["target"]} == {b["source"], b["target"]}
-                    and len(_points(a)) > 1 and len(_points(b)) > 1
-                    and to_polyline(halfway(_points(a)), _points(b)) < 10)
 
     paths = [(el, _points(el)) for el in arrows]
     lengths = [_length(p) for _, p in paths if len(p) > 1]

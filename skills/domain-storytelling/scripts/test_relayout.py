@@ -541,13 +541,6 @@ class ScoresALayoutAsDrawn(unittest.TestCase):
                  for i, (a, b, n) in enumerate(zip("abc", "bcd", ["1", "3", "2"]))]
         self.assertEqual(L.score({"dst": actors + steps})["against_order"], 1)
 
-    def test_two_arrows_between_the_same_shapes_on_one_route_overlap(self):
-        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
-                       {**shape("q", "actorPerson", "Q"), "x": 400, "y": 0},
-                       drawn("a1", "p", "q", [(76, 38), (400, 38)]),
-                       drawn("a2", "q", "p", [(400, 38), (76, 38)])]}
-        self.assertEqual(L.score(doc)["overlaps"], 1)
-
 
 class TidiesAHandDrawnStoryInPlace(unittest.TestCase):
     def setUp(self):
@@ -618,16 +611,6 @@ class MendsAHandDrawnStoryWithoutBreakingIt(unittest.TestCase):
         for sid in "pq":
             self.assertTrue(R._within(L._extent(by_id(out, sid)), R._frame_box(frame)), sid)
 
-    def test_a_second_arrow_between_two_shapes_is_drawn_apart_from_the_first(self):
-        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
-                       {**shape("q", "actorPerson", "Q"), "x": 400, "y": 0},
-                       drawn("a1", "p", "q", [(76, 38), (400, 38)]),
-                       arrow("a2", "q", "p", "answers")]}
-        out, _ = R.relayout(doc)
-        first, second = L._points(by_id(out, "a1")), L._points(by_id(out, "a2"))
-        self.assertTrue(R._attached(by_id(out, "a2"), out["dst"]))
-        self.assertGreaterEqual(L.to_polyline(L.halfway(second), first), 20)
-
     def test_a_line_between_two_shapes_is_left_as_drawn(self):
         stray = drawn("c1", "p", "q", [(0, 0), (0, 0)])
         doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
@@ -637,6 +620,23 @@ class MendsAHandDrawnStoryWithoutBreakingIt(unittest.TestCase):
         out, untouched, _ = R.arrange(doc)
         self.assertIn("c1", untouched)
         self.assertEqual(by_id(out, "c1")["waypoints"], stray["waypoints"])
+
+    def test_arrows_that_lead_nowhere_leave_the_drawn_shapes_where_they_are(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 1400, "y": 900},
+                       drawn("a1", "p", "q", [(76, 76), (1400, 900)]),
+                       arrow("a2", "p", "gone", "asks"), arrow("a3", "gone", "q", "tells")]}
+        out, _ = R.relayout(doc)
+        self.assertEqual([(by_id(out, k)["x"], by_id(out, k)["y"]) for k in "pq"], [(0, 0), (1400, 900)])
+
+    def test_a_note_brought_back_stands_no_nearer_another_shape_than_its_own(self):
+        doc = {"dst": [{**shape("p", "actorPerson", "P"), "x": 0, "y": 0},
+                       {**shape("q", "actorPerson", "Q"), "x": 290, "y": 0},
+                       {**note("n"), "x": 600, "y": 0},
+                       drawn("l1", "p", "n", [(76, 30), (600, 30)])]}
+        out, _ = R.relayout(doc)
+        box = L._box(by_id(out, "n"))
+        self.assertLessEqual(L._gap(box, L._extent(by_id(out, "p"))), L._gap(box, L._extent(by_id(out, "q"))))
 
     def test_an_element_no_layout_can_place_is_named_whether_or_not_the_layout_changes(self):
         mystery = {"type": "domainStory:mystery", "id": "m"}

@@ -25,7 +25,7 @@ An element whose geometry did not move is left out of the patch, so a story that
 
 | The story | What `relayout.py` does |
 | --- | --- |
-| Drawn by hand, with no more than a quarter of its shapes stacked on another shape, and at least half of its arrows and note lines reaching their ends | Keeps every shape where it is. Pushes a shape that overlaps another to the nearest free spot in its own frame. Moves a note that is on top of something, or a note with a line that is more than 120 px from its shape or nearer another shape, to the nearest free spot beside its shape that no arrow crosses. A note without a line belongs to the nearest shape. Keeps every shape wholly inside its frame. Draws again, straight, each arrow and note line whose end moved or that doesn't reach its ends, and bends a second arrow between the same two shapes to one side of the first |
+| Drawn by hand, with no more than a quarter of its shapes stacked on another shape, and at least half of its arrows and note lines reaching their ends | Keeps every shape where it is. Pushes a shape that overlaps another to the nearest free spot in its own frame. Moves a note that is on top of something, or a note with a line that is more than 120 px from its shape or nearer another shape, to the nearest free spot beside its shape that no arrow crosses. A note without a line belongs to the nearest shape. Keeps every shape wholly inside its frame. Draws again, straight, each arrow and note line whose end moved or that doesn't reach its ends |
 | Stacked or undrawn, the way a page leaves shapes it adds with no position and arrows it adds with no route | Draws the whole story from blank with `story2egn.py`'s layout |
 
 ## The score
@@ -35,7 +35,7 @@ An element whose geometry did not move is left out of the patch, so a story that
 | Measurement | What it counts | Cost of one |
 | --- | --- | --- |
 | `undrawn` | Arrows and note lines that don't reach their ends | 10000 |
-| `overlaps` | Pairs of shapes, with their names, and notes that overlap, and pairs of arrows between the same two shapes drawn along one route | 1500 |
+| `overlaps` | Pairs of shapes, with their names, and notes that overlap | 1500 |
 | `through_shapes` | Arrows and note lines drawn through a shape or a note other than their own ends | 400 |
 | `crossings` | Pairs of arrows, or an arrow and a note line, that cross and share no shape | 250 |
 | `against_order` | Pairs of numbered steps drawn against the direction most pairs run in, right, left, down or up | 100 |

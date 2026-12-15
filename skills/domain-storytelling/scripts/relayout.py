@@ -338,7 +338,8 @@ def _usable(elements):
             h = min(ay + ah, by + bh) - max(ay, by)
             if w > 0 and h > 0 and w * h >= STACKED * min(aw * ah, bw * bh):
                 stacked.update((a["id"], b["id"]))
-    lines = [el for el in elements if el.get("type") in (ACTIVITY, CONNECTION)]
+    notes = _notes(elements)
+    lines = [el for el in elements if _placeable(el, _shapes(elements), notes)]
     undrawn = [el for el in lines if not _attached(el, elements)]
     return len(stacked) * 4 <= len(shapes) and len(undrawn) * 2 <= len(lines)
 
@@ -394,30 +395,24 @@ def tidy(doc):
 
 
 def _redraw(elements, moved):
-    """Draws again every arrow and note line that touches an element in moved or no longer
-    reaches its ends. A line is straight unless another arrow between the same two shapes
-    already runs there, and then it bends to one side of it."""
+    """Draws again, straight, every arrow and note line that touches an element in moved or no
+    longer reaches its ends. Two arrows between the same shapes share the line, as story2egn
+    draws them."""
     shapes, notes = _shapes(elements), _notes(elements)
     for el in elements:
-        src, dst = _ends(el, elements)
-        if el.get("type") == ACTIVITY:
-            if el.get("source") not in shapes or el.get("target") not in shapes:
-                continue
-        elif el.get("type") == CONNECTION:
-            ends = {el.get("source"), el.get("target")}
-            if not (ends & set(shapes) and ends & set(notes)):
-                continue
-        else:
+        if not _placeable(el, shapes, notes):
             continue
-        if not (moved & {el.get("source"), el.get("target")}) and _attached(el, elements):
-            continue
-        routes = [L._points(o) for o in elements if o is not el and o.get("type") == ACTIVITY
-                  and {o.get("source"), o.get("target")} == {el.get("source"), el.get("target")}
-                  and _attached(o, elements)] if el.get("type") == ACTIVITY else []
-        for bend in (0, 40, -40, 80, -80, 120, -120):
-            el["waypoints"] = _straight(src, dst, bend)
-            if all(L.to_polyline(L.halfway(L._points(el)), r) >= 20 for r in routes):
-                break
+        if moved & {el.get("source"), el.get("target")} or not _attached(el, elements):
+            el["waypoints"] = _straight(*_ends(el, elements))
+
+
+def _placeable(el, shapes, notes):
+    """Whether el is an arrow between two shapes or a line between a note and a shape, the
+    lines a layout draws."""
+    ends = {el.get("source"), el.get("target")}
+    if el.get("type") == ACTIVITY:
+        return el.get("source") in shapes and el.get("target") in shapes
+    return el.get("type") == CONNECTION and bool(ends & set(shapes)) and bool(ends & set(notes))
 
 
 def _nearest_shape(n, shapes):
@@ -489,7 +484,8 @@ def _note_spot(n, anchor, shapes, notes, arrows, frames):
     """The free spot beside anchor nearest where note n is now, or None.
 
     The spot covers nothing, no arrow crosses it or the note's line, and it is inside the
-    frames anchor is in and outside the others."""
+    frames anchor is in and outside the others. A spot no nearer another shape than anchor
+    wins over one that is."""
     _, _, w, h = L._box(n)
     ax, ay, aw, ah = L._extent(anchor)
     inside = {f["id"] for f in frames if _within(L._box(anchor), _frame_box(f))}
@@ -497,6 +493,7 @@ def _note_spot(n, anchor, shapes, notes, arrows, frames):
     paths = [L._points(a) for a in arrows]
     crossable = [L._points(a) for a in arrows if anchor["id"] not in (a.get("source"), a.get("target"))]
     centre = L._centre(L._box(n))
+    fallback = None
     for gap in NOTE_SPACE:
         spots = [(ax + aw + gap, ay + ah / 2 - h / 2), (ax - gap - w, ay + ah / 2 - h / 2),
                  (ax + aw / 2 - w / 2, ay - gap - h), (ax + aw / 2 - w / 2, ay + ah + gap),
@@ -518,10 +515,15 @@ def _note_spot(n, anchor, shapes, notes, arrows, frames):
                 continue
             if any(L._polylines_cross(list(line), p) for p in crossable if len(p) > 1):
                 continue
-            fits.append((math.dist(L._centre(box), centre), x, y))
-        if fits:
-            return min(fits)[1:]
-    return None
+            own = L._gap(box, L._extent(anchor))
+            astray = any(s is not anchor and L._gap(box, L._extent(s)) < own for s in shapes.values())
+            fits.append((astray, math.dist(L._centre(box), centre), x, y))
+        if fits and not min(fits)[0]:
+            return min(fits)[2:]
+        fallback = fallback or (min(fits)[2:] if fits else None)
+    # Where every free spot beside anchor is nearer another shape, the nearest of them still
+    # beats a note far from anchor
+    return fallback
 
 
 def _rim(box, toward):
@@ -530,26 +532,20 @@ def _rim(box, toward):
     return S._box_exit(box, cx, cy, *toward)
 
 
-def _straight(src, dst, bend=0):
-    """A line from src to dst, cut at both ends and aimed at both centres, as Egon stores one.
-    With bend it runs through a point that far to the side of the straight line's middle."""
+def _straight(src, dst):
+    """A straight line from src to dst, cut at both ends and aimed at both centres, as Egon stores one."""
     ca, cb = L._centre(L._box(src)), L._centre(L._box(dst))
-    length = math.dist(ca, cb) or 1
-    mid = ((ca[0] + cb[0]) / 2 - bend * (cb[1] - ca[1]) / length,
-           (ca[1] + cb[1]) / 2 + bend * (cb[0] - ca[0]) / length)
-    toward_b, toward_a = (mid, mid) if bend else (cb, ca)
     if L._is_shape(src) and L._is_shape(dst):
         nodes = []
         for el in (src, dst):
             node = S.Node(el["id"], "actor", el.get("name") or "", "")
             node.cx, node.cy = L._centre(L._box(el))
             nodes.append(node)
-        start, end = S._below_the_name(nodes[0], *toward_b), S._below_the_name(nodes[1], *toward_a)
+        start, end = S._below_the_name(nodes[0], *cb), S._below_the_name(nodes[1], *ca)
     else:
-        start, end = _rim(L._box(src), toward_b), _rim(L._box(dst), toward_a)
-    middle = [{"x": int(mid[0]), "y": int(mid[1])}] if bend else []
-    return ([{"original": {"x": int(ca[0]), "y": int(ca[1])}, "x": int(start[0]), "y": int(start[1])}]
-            + middle + [{"original": {"x": int(cb[0]), "y": int(cb[1])}, "x": int(end[0]), "y": int(end[1])}])
+        start, end = _rim(L._box(src), cb), _rim(L._box(dst), ca)
+    return [{"original": {"x": int(ca[0]), "y": int(ca[1])}, "x": int(start[0]), "y": int(start[1])},
+            {"original": {"x": int(cb[0]), "y": int(cb[1])}, "x": int(end[0]), "y": int(end[1])}]
 
 
 GEOMETRY = ("x", "y", "width", "height", "waypoints")
