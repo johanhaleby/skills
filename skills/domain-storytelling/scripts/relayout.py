@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Lay out an existing Egon.io story again, changing its geometry and nothing else.
+"""Arrange an existing Egon.io story, changing its geometry and nothing else.
 
-Reads an Egon v3 `.egn`, draws it with story2egn's own layout, and writes the same
-file back with new `x`, `y`, `width`, `height` and `waypoints`. Every other value,
-the element ids and the element order stay as they were, so anything that links to
-a step by its element id keeps working.
+Reads an Egon v3 `.egn` and writes the same file back with new `x`, `y`, `width`,
+`height` and `waypoints`. A story drawn by hand keeps its layout and is tidied. A story
+whose shapes are stacked or whose arrows are undrawn is drawn with story2egn's own
+layout. A result that scores worse than the story, by layout_score.py, is not returned.
+Every other value, the element ids and the element order stay as they were, so anything
+that links to a step by its element id keeps working.
 
     python3 relayout.py story.egn > tidied.egn
     python3 relayout.py story.egn --out tidied.egn
@@ -19,9 +21,11 @@ Standard library only.
 import argparse
 import copy
 import json
+import math
 import sys
 from pathlib import Path
 
+import layout_score as L
 import story2egn as S
 
 ACTOR, WORK_OBJECT = "domainStory:actor", "domainStory:workObject"
@@ -212,8 +216,33 @@ def _nearest(el, shapes, nodes):
 
 def relayout(doc):
     """A copy of doc laid out again, and the ids of the elements whose geometry was left alone."""
+    out, untouched, _ = arrange(doc)
+    return out, untouched
+
+
+def arrange(doc):
+    """doc arranged, the ids the layout left alone, and why doc came back as it was, or None.
+
+    A story whose shapes stand apart and whose arrows are drawn keeps its layout and is tidied
+    in place, since whoever drew it chose where things go. Any other story is drawn from blank.
+    Either way the result has to score better than doc, or doc comes back unchanged.
+    """
     if not isinstance(doc, dict) or not isinstance(doc.get("dst"), list):
         raise ValueError("not an Egon v3 story: expected an object with a 'dst' list")
+    if _usable([el for el in doc["dst"] if isinstance(el, dict)]):
+        out, untouched = tidy(doc), []
+    else:
+        out, untouched = _from_blank(doc)
+    before, after = L.score(doc)["cost"], L.score(out)["cost"]
+    if after < before:
+        return out, untouched, None
+    if out == doc:
+        return copy.deepcopy(doc), [], "the drawing is already tidy"
+    return copy.deepcopy(doc), [], (f"the drawing is already tidy: arranging it scored {after}, "
+                                    f"no better than the {before} it has")
+
+
+def _from_blank(doc):
     out = copy.deepcopy(doc)
     elements = [el for el in out["dst"] if isinstance(el, dict)]
     nodes, edges, notes, groups = read_story(elements)
@@ -265,6 +294,218 @@ def _below_the_story(empty, nodes, notes, geometry):
         x += el.get("width", 0) + S.FRAME_GAP * 2
 
 
+# Two shape boxes that share this much of their area are stacked, the way a page leaves shapes
+# it added with no position
+STACKED = 0.5
+NOTE_SPACE = (20, 40, 70)
+
+
+def _shapes(elements):
+    return {el["id"]: el for el in elements if "id" in el and L._is_shape(el)}
+
+
+def _notes(elements):
+    return {el["id"]: el for el in elements if el.get("type") == NOTE and "id" in el}
+
+
+def _grown(box, d):
+    return (box[0] - d, box[1] - d, box[2] + 2 * d, box[3] + 2 * d)
+
+
+def _ends(el, elements):
+    by = {e.get("id"): e for e in elements}
+    return by.get(el.get("source")), by.get(el.get("target"))
+
+
+def _attached(el, elements):
+    return L.attached(el, {e.get("id"): e for e in elements if "id" in e})
+
+
+def _usable(elements):
+    """Whether someone drew the story, with shapes that stand apart and arrows drawn between
+    them. A page that adds shapes with no position stacks them, and one that adds arrows with
+    no route leaves them at the origin."""
+    shapes = list(_shapes(elements).values())
+    if not shapes:
+        return False
+    stacked = set()
+    for i, a in enumerate(shapes):
+        for b in shapes[i + 1:]:
+            ax, ay, aw, ah = L._box(a)
+            bx, by, bw, bh = L._box(b)
+            w = min(ax + aw, bx + bw) - max(ax, bx)
+            h = min(ay + ah, by + bh) - max(ay, by)
+            if w > 0 and h > 0 and w * h >= STACKED * min(aw * ah, bw * bh):
+                stacked.update((a["id"], b["id"]))
+    lines = [el for el in elements if el.get("type") in (ACTIVITY, CONNECTION)]
+    undrawn = [el for el in lines if not _attached(el, elements)]
+    return len(stacked) * 4 <= len(shapes) and len(undrawn) * 2 <= len(lines)
+
+
+def tidy(doc):
+    """A copy of doc with its layout kept and its faults mended.
+
+    Shapes that overlap are pushed apart, a note that drifted from its shape or covers
+    something goes next to its shape, and arrows and lines that no longer reach their ends are
+    drawn again, straight. Nothing moves into or out of a frame.
+    """
+    out = copy.deepcopy(doc)
+    elements = [el for el in out["dst"] if isinstance(el, dict)]
+    shapes, notes = _shapes(elements), _notes(elements)
+    frames = [el for el in elements if el.get("type") == GROUP]
+    home = {sid: _frame_of(s, frames) for sid, s in shapes.items()}
+    moved = set()
+
+    order = list(shapes)
+    for i, sid in enumerate(order):
+        s = shapes[sid]
+        others = [shapes[o] for o in order[:i]]
+        if any(L._overlap(L._inset(L._extent(s), 2), L._inset(L._extent(o), 2)) for o in others):
+            spot = _clear_spot(s, [shapes[o] for o in order if o != sid], frames, home[sid])
+            if spot:
+                s["x"], s["y"] = spot
+                moved.add(sid)
+
+    anchors = {}
+    for el in elements:
+        if el.get("type") != CONNECTION:
+            continue
+        for a, b in ((el.get("source"), el.get("target")), (el.get("target"), el.get("source"))):
+            if a in notes and b in shapes:
+                anchors.setdefault(a, shapes[b])
+    arrows = [el for el in elements if el.get("type") == ACTIVITY]
+    for nid, n in notes.items():
+        anchor = anchors.get(nid)
+        if anchor is None or not _note_astray(n, anchor, shapes, notes):
+            continue
+        spot = _note_spot(n, anchor, shapes, notes, arrows, frames)
+        if spot:
+            n["x"], n["y"] = spot
+            moved.add(nid)
+
+    for el in elements:
+        if el.get("type") not in (ACTIVITY, CONNECTION):
+            continue
+        if moved & {el.get("source"), el.get("target")} or not _attached(el, elements):
+            src, dst = _ends(el, elements)
+            if src is not None and dst is not None:
+                el["waypoints"] = _straight(src, dst)
+    return out
+
+
+def _note_astray(n, anchor, shapes, notes):
+    box = L._box(n)
+    own = L._gap(box, L._extent(anchor))
+    if own > S.NOTE_GAP:
+        return True
+    for s in shapes.values():
+        if s is not anchor and (L._gap(box, L._extent(s)) < own
+                                or L._overlap(L._inset(box, 2), L._inset(L._extent(s), 2))):
+            return True
+    return any(o is not n and L._overlap(L._inset(box, 2), L._inset(L._box(o), 2)) for o in notes.values())
+
+
+def _frame_box(el):
+    return (el.get("x", 0), el.get("y", 0), el.get("width", 0), el.get("height", 0))
+
+
+def _within(inner, outer):
+    return (outer[0] <= inner[0] and outer[1] <= inner[1]
+            and inner[0] + inner[2] <= outer[0] + outer[2] and inner[1] + inner[3] <= outer[1] + outer[3])
+
+
+def _keeps_frames(box, frames, inside):
+    """Whether box sits wholly inside the frames in inside and clear of every other frame."""
+    for f in frames:
+        fb = _frame_box(f)
+        if f["id"] in inside:
+            if not _within(box, fb):
+                return False
+        elif L._overlap(box, fb) and not _within(fb, box):
+            return False
+    return True
+
+
+def _clear_spot(s, others, frames, frame):
+    """The nearest place on the grid for shape s where it overlaps no other shape and stays in its frame."""
+    x0, y0 = s.get("x", 0), s.get("y", 0)
+    taken = [L._extent(o) for o in others]
+    for r in range(S.GRID, 40 * S.GRID, S.GRID):
+        spots = sorted({(x0 + dx, y0 + dy) for dx in range(-r, r + 1, S.GRID) for dy in (-r, r)}
+                       | {(x0 + dx, y0 + dy) for dy in range(-r, r + 1, S.GRID) for dx in (-r, r)},
+                       key=lambda p: (math.dist(p, (x0, y0)), p))
+        for x, y in spots:
+            trial = {**s, "x": x, "y": y}
+            ext = L._extent(trial)
+            if any(L._overlap(_grown(ext, S.GRID), t) for t in taken):
+                continue
+            if _frame_of(trial, frames) != frame:
+                continue
+            return x, y
+    return None
+
+
+def _note_spot(n, anchor, shapes, notes, arrows, frames):
+    """The free spot beside anchor nearest where note n is now, or None.
+
+    The spot covers nothing, no arrow crosses it or the note's line, and it is inside the
+    frames anchor is in and outside the others."""
+    _, _, w, h = L._box(n)
+    ax, ay, aw, ah = L._extent(anchor)
+    inside = {f["id"] for f in frames if _within(L._box(anchor), _frame_box(f))}
+    taken = [L._extent(s) for s in shapes.values()] + [L._box(o) for o in notes.values() if o is not n]
+    paths = [L._points(a) for a in arrows]
+    crossable = [L._points(a) for a in arrows if anchor["id"] not in (a.get("source"), a.get("target"))]
+    centre = L._centre(L._box(n))
+    for gap in NOTE_SPACE:
+        spots = [(ax + aw + gap, ay + ah / 2 - h / 2), (ax - gap - w, ay + ah / 2 - h / 2),
+                 (ax + aw / 2 - w / 2, ay - gap - h), (ax + aw / 2 - w / 2, ay + ah + gap),
+                 (ax + aw + gap, ay - gap - h), (ax - gap - w, ay - gap - h),
+                 (ax + aw + gap, ay + ah + gap), (ax - gap - w, ay + ah + gap)]
+        fits = []
+        for x, y in spots:
+            x, y = round(x), round(y)
+            box = (x, y, w, h)
+            if any(L._overlap(_grown(box, 4), t) for t in taken):
+                continue
+            if any(L._segment_hits_box(p[i], p[i + 1], box) for p in paths for i in range(len(p) - 1)):
+                continue
+            if not _keeps_frames(box, frames, inside):
+                continue
+            line = (L._centre(L._extent(anchor)), L._centre(box))
+            if any(L._segment_hits_box(*line, L._inset(t, 10)) for t in taken
+                   if t != L._extent(anchor)):
+                continue
+            if any(L._polylines_cross(list(line), p) for p in crossable if len(p) > 1):
+                continue
+            fits.append((math.dist(L._centre(box), centre), x, y))
+        if fits:
+            return min(fits)[1:]
+    return None
+
+
+def _rim(box, toward):
+    """Where the line from box's centre towards a point leaves box."""
+    cx, cy = L._centre(box)
+    return S._box_exit(box, cx, cy, *toward)
+
+
+def _straight(src, dst):
+    """A straight line from src to dst, cut at both ends and aimed at both centres, as Egon stores one."""
+    ca, cb = L._centre(L._box(src)), L._centre(L._box(dst))
+    if L._is_shape(src) and L._is_shape(dst):
+        nodes = []
+        for el in (src, dst):
+            node = S.Node(el["id"], "actor", el.get("name") or "", "")
+            node.cx, node.cy = L._centre(L._box(el))
+            nodes.append(node)
+        start, end = S._below_the_name(nodes[0], *cb), S._below_the_name(nodes[1], *ca)
+    else:
+        start, end = _rim(L._box(src), cb), _rim(L._box(dst), ca)
+    return [{"original": {"x": int(ca[0]), "y": int(ca[1])}, "x": int(start[0]), "y": int(start[1])},
+            {"original": {"x": int(cb[0]), "y": int(cb[1])}, "x": int(end[0]), "y": int(end[1])}]
+
+
 GEOMETRY = ("x", "y", "width", "height", "waypoints")
 
 
@@ -301,10 +542,12 @@ def main(argv=None):
                   "so write the patch somewhere else", file=sys.stderr)
             return 1
         doc = json.loads(args.story.read_text(encoding="utf-8"))
-        out, untouched = relayout(doc)
+        out, untouched, kept = arrange(doc)
     except (OSError, ValueError, KeyError) as exc:
         print(f"error: {args.story.name}: {exc}", file=sys.stderr)
         return 1
+    if kept:
+        print(f"kept: {args.story.name}: {kept}", file=sys.stderr)
     for eid in untouched:
         print(f"warning: {args.story.name}: left {eid} where it was, the layout does not place it",
               file=sys.stderr)
