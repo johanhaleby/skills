@@ -227,12 +227,19 @@
     const parts = Object.entries(count).map(([e, c]) => `${c} ${c === 1 ? e : PLURAL[e] || e}`);
     return parts.length ? `, reached from ${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0]}` : '';
   }
+  const TESTED_SCAN = 'Found by name and receiver in the test files at the head. A test that reaches the code another way is not listed, and one that only shares a name may be. Tests listed as through a caller come from the callers shown above.';
   const places = n => `${n} ${n === 1 ? 'place' : 'places'}`;
-  function siteHTML(k) {
+  const LEVELS = {api: 'API', integration: 'integration', unit: 'unit'};
+  // A test row names its level, and how it reaches the code when that is not a direct call: through a caller of the code, or by naming the controller
+  const VIA = {through: via => `through ${esc(via)}`, controller: () => 'names the controller'};
+  function siteHTML(k, how, via) {
     const s = D.sites[k];
-    const where = s.lines.length === 1 ? `line ${s.lines[0]}` : `lines ${s.lines.join(', ')}`;
+    const where = s.kind === 'file' ? '' : s.lines.length === 1 ? `line ${s.lines[0]}` : `lines ${s.lines.join(', ')}`;
+    const name = s.kind === 'file' ? `<b>${wbr(s.name)}</b>` : `${esc(s.cls)}.<b>${wbr(s.name)}</b>`;
     return `<details class="site" data-s="${k}"><summary aria-keyshortcuts="ArrowRight ArrowLeft">
-        <span class="sn">${esc(s.cls)}.<b>${wbr(s.name)}</b></span>
+        <span class="sn">${name}</span>
+        ${s.level ? `<span class="entry lv-${s.level}">${LEVELS[s.level]}</span>` : ''}
+        ${VIA[how] ? `<span class="in">${VIA[how](via)}</span>` : ''}
         ${s.within.length ? `<span class="in">inside ${s.within.map(w => `<code>${esc(w)}</code>`).join(', ')}</span>` : ''}
         ${s.entry ? `<span class="entry">${esc(s.entry)}</span>` : ''}
         <span class="ln">${where}</span></summary><div class="sb"></div></details>`;
@@ -241,7 +248,7 @@
     const s = D.sites[det.dataset.s], sb = det.querySelector(':scope > .sb');
     if (sb.childElementCount) return;
     // A caller shows its own code and where its call starts, never its callers, so the list stays one level deep
-    const next = s.calls.length ? ''
+    const next = s.calls.length || s.level ? ''
       : s.entry ? `<p class="start">The call starts here, at a ${esc(s.entry)}.</p>` : '<p class="start">No caller found in the main code.</p>';
     sb.innerHTML = `<div class="ex" ${exAttrs(s.path, s.start, s.lang)}>${codeHTML(s.text, s.start, s.lang, s.lines, s)}</div>
       <p class="gh">${s.new ? '<span class="newfile">New file</span>' : ''}<a href="${s.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${s.start} to ${s.end} on GitHub</a></p>${next}`;
@@ -249,7 +256,19 @@
   }
   function fillCallers(det) {
     const l = D.nodes[current].look[+det.dataset.k], box = det.querySelector(':scope > .sites');
-    if (!box.childElementCount) box.innerHTML = l.calls.map(siteHTML).join('');
+    if (!box.childElementCount) box.innerHTML = l.calls.map(k => siteHTML(k)).join('');
+  }
+  function fillTested(det) {
+    const t = D.nodes[current].look[+det.dataset.k].tests, box = det.querySelector(':scope > .sites');
+    if (!box.childElementCount) box.innerHTML = t.items.map(([k, how, via]) => siteHTML(k, how, via)).join('')
+      + (t.more ? `<p class="more">and ${t.more} more ${t.more === 1 ? 'test' : 'tests'} not shown</p>` : '');
+  }
+  const FILL = {callers: fillCallers, tested: fillTested};
+  const LEVEL_ORDER = ['api', 'integration', 'unit'];
+  function testedSummary(t) {
+    if (!t.total) return `No test names this function${t.entry ? ' or its controller' : ''}`;
+    const by = LEVEL_ORDER.filter(v => t.counts[v]).map(v => `${t.counts[v]} ${LEVELS[v]}`).join(', ');
+    return `Tested by ${t.total} ${t.total === 1 ? 'test' : 'tests'}, ${by}`;
   }
   function render(id) {
     const n = D.nodes[id];
@@ -265,7 +284,8 @@
         <button type="button" class="show" aria-expanded="false" aria-controls="ex-${k}" aria-keyshortcuts="Alt+L Alt+E" title="Alt+L shows the lines, Alt+E shows the whole file" data-k="${k}">${D.icon.code}<span>Show lines ${l.code.start} to ${l.code.end}</span><kbd aria-hidden="true">Alt+L</kbd></button>
         <a href="${l.code.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${l.code.start} to ${l.code.end} on GitHub</a>
       </div><div class="ex" id="ex-${k}" hidden></div>${D.files[l.code.path] ? '<div class="xp" hidden></div>' : ''}
-      ${l.calls && l.calls.length ? `<details class="callers" data-k="${k}"><summary aria-keyshortcuts="Alt+R ArrowRight ArrowLeft" title="Alt+R">${D.icon.flow}<span>Called from ${places(l.calls.length)}${reach(l.calls)}</span><kbd aria-hidden="true">Alt+R</kbd></summary><div class="sites"></div></details>` : ''}` : ''}
+      ${l.calls && l.calls.length ? `<details class="rel callers" data-k="${k}"><summary aria-keyshortcuts="Alt+R ArrowRight ArrowLeft" title="Alt+R">${D.icon.flow}<span>Called from ${places(l.calls.length)}${reach(l.calls)}</span><kbd aria-hidden="true">Alt+R</kbd></summary><div class="sites"></div></details>` : ''}
+      ${l.tests ? `<details class="rel tested" data-k="${k}"><summary aria-keyshortcuts="Alt+T ArrowRight ArrowLeft" title="Alt+T">${D.icon.check}<span>${testedSummary(l.tests)}</span><kbd aria-hidden="true">Alt+T</kbd></summary><p class="scan">${TESTED_SCAN}</p><div class="sites"></div></details>` : ''}` : ''}
     </li>`).join('');
     drawer.innerHTML = `<div class="dh">${badge(n)}<h2 id="d-title" tabindex="-1">${wbr(n.title)}</h2>
         <label class="hlsw" title="Highlight changes (Alt+H)"><input type="checkbox" role="switch" data-hl aria-keyshortcuts="Alt+H"${hl ? ' checked' : ''}><span class="trk" aria-hidden="true"></span><span class="lbl">Highlight changes</span><kbd aria-hidden="true">Alt+H</kbd></label>
@@ -417,8 +437,8 @@
     ev.preventDefault();
     toggleWhole(rowOf(ex).querySelector('.xbtn'));
   });
-  // Alt+Up and Alt+Down walk each card title, then its "Called from" summary, open or closed, then each caller while the list is open. Alt+Shift+Up and Alt+Shift+Down walk the titles alone and are the only keys that accept Shift.
-  // Alt+L and Alt+R act on the current card, Alt+P and Alt+N press Previous and Next. Alt+C is taken by the claude.ai viewer before the page sees it.
+  // Alt+Up and Alt+Down walk each card title, then its "Called from" summary, open or closed, then each caller while the list is open, then its "Tested by" summary and tests the same way. Alt+Shift+Up and Alt+Shift+Down walk the titles alone and are the only keys that accept Shift.
+  // Alt+L, Alt+R and Alt+T act on the current card, Alt+P and Alt+N press Previous and Next. Alt+C is taken by the claude.ai viewer before the page sees it.
   // The current card holds focus, a caller included, else it is the last one walked to, else the first.
   const cardsOf = () => [...drawer.querySelectorAll('.looks > li')];
   const cardHeld = () => {
@@ -429,24 +449,26 @@
   const DRAWER_KEYS = {
     ArrowDown: ev => step(1, ev.shiftKey), ArrowUp: ev => step(-1, ev.shiftKey),
     KeyL: () => { const b = cardNow() && cardNow().querySelector('.show'); if (b) toggleCode(b); return !!b; },
-    KeyR: () => { const d = cardNow() && cardNow().querySelector('details.callers'); if (d) setCallers(d, !d.open); return !!d; },
+    KeyR: () => { const d = cardNow() && cardNow().querySelector('details.callers'); if (d) setRel(d, !d.open); return !!d; },
+    KeyT: () => { const d = cardNow() && cardNow().querySelector('details.tested'); if (d) setRel(d, !d.open); return !!d; },
     KeyP: () => { const b = drawer.querySelector('.dn button:not(.nx)'); if (b) b.click(); return !!b; },
     KeyN: () => { const b = drawer.querySelector('.dn .nx'); if (b) b.click(); return !!b; },
   };
-  // The toggle event fires later, so fill the callers here and an Alt+Down right after finds them
-  const setCallers = (d, open) => { d.open = open; if (open) fillCallers(d); };
+  // The toggle event fires later, so fill the list here and an Alt+Down right after finds it
+  const setRel = (d, open) => { d.open = open; if (open) fillRel(d); };
+  const fillRel = d => FILL[d.classList.contains('tested') ? 'tested' : 'callers'](d);
   const ALT_SHIFT_KEYS = {ArrowDown: 1, ArrowUp: 1};
-  // Page order: each card's title, its "Called from" summary, then its callers while the list is open
+  // Page order: each card's title, its "Called from" summary, then its callers while the list is open, then its "Tested by" summary and its tests
   const stopsOf = cardsOnly => cardsOf().flatMap(c => [c.querySelector('h4'),
-    ...(cardsOnly ? [] : [...c.querySelectorAll('details.callers > summary, details.callers[open] > .sites > details.site > summary')])]);
+    ...(cardsOnly ? [] : [...c.querySelectorAll('details.rel > summary, details.rel[open] > .sites > details.site > summary')])]);
   function step(d, cardsOnly, scroll = true) {
     const stops = stopsOf(cardsOnly), held = cardHeld(), at = document.activeElement;
     let i = -1;
     if (held) {
-      const mine = at && at.closest && at.closest('details.callers > .sites > details.site');
+      const mine = at && at.closest && at.closest('details.rel > .sites > details.site');
       const here = cardsOnly ? held.querySelector('h4')
         : mine ? mine.querySelector(':scope > summary')
-        : at && at.matches && at.matches('details.callers > summary') ? at : held.querySelector('h4');
+        : at && at.matches && at.matches('details.rel > summary') ? at : held.querySelector('h4');
       i = stops.indexOf(here);
       if (i < 0) i = stops.indexOf(held.querySelector('h4'));
     }
@@ -461,7 +483,7 @@
     ev.preventDefault();
     act(ev);
   });
-  // Bare Right and Left act on a card title (show or hide its lines), the "Called from" summary (open or close it, and Right on an open list opens its first caller and moves there) and a caller (open or close it, and once it is closed Left closes the whole list). Elsewhere the arrows keep scrolling
+  // Bare Right and Left act on a card title (show or hide its lines), the "Called from" and "Tested by" summaries (open or close them, and Right on an open list opens its first caller and moves there) and a caller (open or close it, and once it is closed Left closes the whole list). Elsewhere the arrows keep scrolling
   document.addEventListener('keydown', ev => {
     if ((ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || !current) return;
     const t = ev.target, right = ev.key === 'ArrowRight';
@@ -470,14 +492,14 @@
       ev.preventDefault();
       const site = t.parentElement;
       if (!right && !site.open) {
-        const list = site.closest('details.callers');
+        const list = site.closest('details.rel');
         list.open = false;
         list.querySelector(':scope > summary').focus({preventScroll: true});
       } else site.open = right;
-    } else if (t.matches('details.callers > summary')) {
+    } else if (t.matches('details.rel > summary')) {
       ev.preventDefault();
       const list = t.parentElement, wasOpen = list.open;
-      setCallers(list, right);
+      setRel(list, right);
       // Right on an open list opens the first caller and moves there
       const first = right && wasOpen && list.querySelector(':scope > .sites > details.site > summary');
       if (first) { first.parentElement.open = true; walked = first.closest('.looks > li'); first.focus({preventScroll: true}); first.scrollIntoView({block: 'nearest'}); }
@@ -506,7 +528,7 @@
   document.addEventListener('toggle', ev => {
     const det = ev.target;
     if (!det.open || !det.matches) return;
-    if (det.matches('details.callers')) fillCallers(det);
+    if (det.matches('details.rel')) fillRel(det);
     else if (det.matches('details.site')) fillSite(det);
   }, true);
   // Esc collapses a whole file back to the card's lines, the held card's first, else the one expanded last, and closes the drawer when no whole file shows

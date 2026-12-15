@@ -195,17 +195,17 @@ td small a,td .file a{overflow-wrap:anywhere}td small{display:block}td ul{margin
   .ex{font-size:13px;--lh:2.2}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
-/* Called from */
-.callers{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
-.callers>summary,.site>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;border-radius:7px}
-.callers>summary::-webkit-details-marker,.site>summary::-webkit-details-marker{display:none}
-.callers>summary{font-weight:600;font-size:14.5px;padding:6px 8px;margin:0 -8px}
-.callers>summary svg{width:16px;height:16px;flex:none}
-.callers>summary:hover,.site>summary:hover{background:var(--r5)}
-.callers>summary:focus-visible,.site>summary:focus-visible{outline:2px solid var(--inw);outline-offset:2px}
-.callers>summary:focus,.site>summary:focus{outline:2px solid var(--inw);outline-offset:2px}
-.callers>summary::before,.site>summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .18s var(--ease);flex:none;margin-right:2px}
-.callers[open]>summary::before,.site[open]>summary::before{transform:rotate(45deg)}
+/* Called from and Tested by */
+.rel{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+.rel>summary,.site>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;border-radius:7px}
+.rel>summary::-webkit-details-marker,.site>summary::-webkit-details-marker{display:none}
+.rel>summary{font-weight:600;font-size:14.5px;padding:6px 8px;margin:0 -8px}
+.rel>summary svg{width:16px;height:16px;flex:none}
+.rel>summary:hover,.site>summary:hover{background:var(--r5)}
+.rel>summary:focus-visible,.site>summary:focus-visible{outline:2px solid var(--inw);outline-offset:2px}
+.rel>summary:focus,.site>summary:focus{outline:2px solid var(--inw);outline-offset:2px}
+.rel>summary::before,.site>summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .18s var(--ease);flex:none;margin-right:2px}
+.rel[open]>summary::before,.site[open]>summary::before{transform:rotate(45deg)}
 .sites{display:grid;gap:6px;margin-top:8px}
 .site{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:2px 10px}
 .site>summary{padding:8px 0;font-size:14px}
@@ -219,6 +219,8 @@ td small a,td .file a{overflow-wrap:anywhere}td small{display:block}td ul{margin
 .sb>.gh a{display:inline-flex;align-items:center;gap:6px}
 .sb>.gh svg{width:15px;height:15px}
 .start{font-size:13.5px;color:var(--mute);margin:6px 0 10px}
+.scan,.more{font-size:13px;color:var(--mute);margin:8px 0 0;max-width:68ch}
+.rel.tested{margin-top:10px}
 
 /* groups, why lines */
 .grp{display:flex;align-items:baseline;gap:10px;padding:20px 0 0;margin-top:10px;border-top:2px solid var(--ink)}
@@ -372,9 +374,9 @@ body.has-notes main{padding-bottom:80px}
 .hlsw kbd{padding:0 6px;border:1px solid var(--line);border-radius:5px;background:var(--code);color:var(--mute);font:500 12px/1.6 Inter,system-ui,sans-serif}
 .hlsw:hover kbd{border-color:var(--mute)}
 @media (max-width:900px),(pointer:coarse){.hlsw kbd{display:none}}
-.show kbd,.callers>summary kbd,.dn kbd{flex:none;margin-left:auto;padding:0 6px;border:1px solid var(--line);border-radius:5px;background:var(--code);color:var(--mute);font:500 12px/1.6 Inter,system-ui,sans-serif}
+.show kbd,.rel>summary kbd,.dn kbd{flex:none;margin-left:auto;padding:0 6px;border:1px solid var(--line);border-radius:5px;background:var(--code);color:var(--mute);font:500 12px/1.6 Inter,system-ui,sans-serif}
 .dn kbd{margin-left:6px}
-@media (max-width:900px),(pointer:coarse){.show kbd,.callers>summary kbd,.dn kbd{display:none}}
+@media (max-width:900px),(pointer:coarse){.show kbd,.rel>summary kbd,.dn kbd{display:none}}
 
 /* diagrams the repository already holds, in the read-first row, and the cycles section */
 .ref{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--r5);color:var(--ink);text-decoration:none;max-width:320px}

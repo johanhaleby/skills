@@ -77,7 +77,7 @@ function makeComments(opt, calls, cb) {
     canSendToClaude: async () => opt.can,
     anchorFor: async r => ({path: `dom:${r.index}`, x: 0, y: 0}),
     customAnchors: async callbacks => { cb.callbacks = callbacks; return {placed: m => { calls.placed.push(m); }, domAnchor: r => [`dom:${r.index}`]}; },
-    sendToClaude: async a => { calls.sends.push(a); if (opt.sendFails) throw new Error('send failed'); },
+    sendToClaude: async a => { calls.sends.push(a); if (opt.sendFails) throw Object.assign(new Error('send failed'), opt.sendFails === true ? {} : { code: opt.sendFails }); },
     create: async a => {
       calls.creates.push(a);
       const fail = opt.createFails && opt.createFails[calls.creates.length];

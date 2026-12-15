@@ -689,7 +689,7 @@
       else if (!(await isOwner(true))) why = 'only the page owner\u2019s click records the read';
       else {
         tell('sending', 'Sending to Claude\u2026');
-        try { await comments.sendToClaude({text: stated}); say('Sent to the session that published this page. It records the read at this head and answers there.'); tell('sent', `Asked Claude to record your read of #${N.number}.`); return; } catch (_) { tell('failed', 'Could not reach Claude.'); why = 'Claude could not be reached'; }
+        try { await comments.sendToClaude({text: stated}); say('Sent to the session that published this page. It records the read at this head and answers there.'); tell('sent', `Asked Claude to record your read of #${N.number}.`); return; } catch (e) { tell('failed', 'Could not reach Claude.'); why = `Claude could not be reached${e && typeof e.code === 'string' && e.code ? ` (${e.code})` : ''}`; }
       }
       try { await navigator.clipboard.writeText(command); say(`Copied ${command}, since ${why}. Paste it into a session with Claude, which asks once before it records the read.`); }
       catch (_) { say(`Run ${command} in a session with Claude, since ${why}.`); }

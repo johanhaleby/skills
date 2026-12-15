@@ -96,8 +96,9 @@ class Callers:
         return [cls] + lang.syntax(path).supertypes(text, cls, lang.lang(path))
 
     # --- finding calls ----------------------------------------------------------
-    def call_lines(self, sym, def_path, def_line, receiver=None):
-        """Lines that call or read sym, outside its own declaration, comments and imports."""
+    def call_lines(self, sym, def_path, def_line, receiver=None, files=None):
+        """Lines that call or read sym, outside its own declaration, comments and imports. `files` replaces the main code as the files to
+        search, which is how the tests are scanned while a name stays ambiguous by the declarations in the main code."""
         adapter = lang.syntax(def_path)
         names = self.names_of(def_path)
         d = os.path.dirname(def_path)
@@ -124,7 +125,7 @@ class Callers:
         # Every pattern built here holds the symbol itself, so a file or a line without it cannot match. A receiver pattern
         # comes from the content file and need not.
         needle = "" if receiver else sym
-        for f in ([def_path] if self.is_private(def_path, def_line) else [f for f in self.files if lang.adapter(f) is adapter]):
+        for f in ([def_path] if self.is_private(def_path, def_line) else [f for f in (self.files if files is None else files) if lang.adapter(f) is adapter]):
             text = self.text(f)
             if needle not in text:
                 continue
@@ -164,7 +165,7 @@ class Callers:
             f, fl = g["path"], g["fl"]
             s, e = self.excerpt(f, fl, g["lines"])
             entry = self.entry_of(f, fl) if g["is_fun"] else None
-            self.sites[key] = dict(name=g["name"], cls=stem(f), path=f, lines=g["lines"], within=g["within"],
+            self.sites[key] = dict(name=g["name"], fl=fl, cls=stem(f), path=f, lines=g["lines"], within=g["within"],
                                    start=s, end=e, text="\n".join(self.lines(f)[s - 1:e]), entry=entry,
                                    gh=f"{self.src.repo_url}{f}#L{s}-L{e}", calls=[])
             if not entry and depth < MAX_DEPTH and g["is_fun"] and (f, g["name"]) not in seen:

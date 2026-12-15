@@ -1252,7 +1252,7 @@ class WholeFileExpander(unittest.TestCase):
         self.assertRegex(self.js, r"function step\(d, cardsOnly, scroll = true\)")
 
     def test_the_walk_stops_at_each_card_then_its_callers_summary_then_each_caller_of_an_open_list(self):
-        self.assertIn("details.callers > summary, details.callers[open] > .sites > details.site > summary", self.js)
+        self.assertIn("details.rel > summary, details.rel[open] > .sites > details.site > summary", self.js)
         self.assertRegex(self.js, r"cardsOnly \? \[\] : \[\.\.\.c\.querySelectorAll\(")
         self.assertRegex(self.js, r"cardsOf\(\)\.flatMap\(c => \[c\.querySelector\('h4'\),")
 
@@ -1279,12 +1279,12 @@ class WholeFileExpander(unittest.TestCase):
 
     def test_bare_right_and_left_on_the_callers_summary_open_filling_and_close_it(self):
         h = self.arrows()
-        self.assertIn("t.matches('details.callers > summary')", h)
-        self.assertIn("setCallers(list, right);", h)
-        self.assertRegex(self.js, r"const setCallers = \(d, open\) => \{ d\.open = open; if \(open\) fillCallers\(d\); \};")
+        self.assertIn("t.matches('details.rel > summary')", h)
+        self.assertIn("setRel(list, right);", h)
+        self.assertRegex(self.js, r"const setRel = \(d, open\) => \{ d\.open = open; if \(open\) fillRel\(d\); \};")
 
-    def test_alt_r_opens_the_callers_through_setcallers_so_they_are_filled(self):
-        self.assertRegex(self.js, r"KeyR: \(\) => \{[^}]*setCallers\(d, !d\.open\)")
+    def test_alt_r_opens_the_callers_through_setrel_so_they_are_filled(self):
+        self.assertRegex(self.js, r"KeyR: \(\) => \{[^}]*setRel\(d, !d\.open\)")
         self.assertNotRegex(self.js, r"KeyR: \(\) => \{[^}]*d\.open = !d\.open")
 
     def test_bare_right_only_shows_and_left_only_hides_the_lines_of_a_card_title(self):
@@ -1304,7 +1304,7 @@ class WholeFileExpander(unittest.TestCase):
         m = re.search(r"function step\(d, cardsOnly, scroll = true\) \{.*?\n  \}\n", self.js, re.S)
         self.assertIsNotNone(m)
         f = m.group(0)
-        self.assertIn("at.matches('details.callers > summary') ? at", f)
+        self.assertIn("at.matches('details.rel > summary') ? at", f)
         self.assertIn("const to = held ? stops[i + d] : stops[0];", f)
         self.assertNotIn("onCallers", f)
         self.assertIn("cardsOnly ? held.querySelector('h4')", f)
@@ -1312,15 +1312,15 @@ class WholeFileExpander(unittest.TestCase):
     def test_bare_right_on_an_already_open_callers_list_opens_and_focuses_the_first_caller_but_on_a_closed_one_only_opens_it(self):
         h = self.arrows()
         self.assertIn("wasOpen = list.open;", h)
-        self.assertIn("setCallers(list, right);", h)
+        self.assertIn("setRel(list, right);", h)
         self.assertIn("right && wasOpen && list.querySelector(':scope > .sites > details.site > summary')", h)
         self.assertIn("first.parentElement.open = true;", h)
         self.assertIn("first.focus(", h)
-        self.assertLess(h.index("wasOpen = list.open"), h.index("setCallers(list, right)"))
+        self.assertLess(h.index("wasOpen = list.open"), h.index("setRel(list, right)"))
         self.assertLess(h.index("first.parentElement.open = true;"), h.index("first.focus("))
 
     def test_a_site_summary_announces_the_arrow_keys_that_open_and_close_it(self):
-        m = re.search(r"function siteHTML\(k\) \{.*?<summary([^>]*)>", self.js, re.S)
+        m = re.search(r"function siteHTML\(k, how, via\) \{.*?<summary([^>]*)>", self.js, re.S)
         self.assertIsNotNone(m)
         self.assertIn('aria-keyshortcuts="ArrowRight ArrowLeft"', m.group(1))
 
@@ -1331,14 +1331,14 @@ class WholeFileExpander(unittest.TestCase):
 
     def test_an_opened_caller_with_calls_ends_after_its_github_link(self):
         body = self.fn("fillSite")
-        self.assertIn("const next = s.calls.length ? ''", body)
+        self.assertIn("const next = s.calls.length || s.level ? ''", body)
         self.assertRegex(body, r"on GitHub</a></p>\$\{next\}`;")
 
     def test_an_opened_caller_without_calls_says_where_the_call_starts_or_that_no_caller_was_found(self):
         body = self.fn("fillSite")
         self.assertIn("The call starts here, at a ${esc(s.entry)}.", body)
         self.assertIn("No caller found in the main code.", body)
-        self.assertLess(body.index("s.calls.length ?"), body.index("s.entry ?"))
+        self.assertLess(body.index("s.calls.length || s.level ?"), body.index("s.entry ?"))
 
     def test_the_reached_from_count_still_walks_the_whole_chain_of_callers(self):
         self.assertIn("walk(s.calls)", self.fn("reach"))
@@ -4544,6 +4544,22 @@ class ReadClickFallbackReason(GitHubTrayCase):
         self.assertEqual(out["read"]["clipboard"], [self.COMMAND])
         self.assertEqual(out["read"]["status"], f"Copied {self.COMMAND}, since Claude could not be reached. {self.PASTE}")
 
+    def test_the_status_names_the_code_of_the_rejection(self):
+        out = self.run_tray(mcp=None, can="available", readClick=True, sendFails="claude_unavailable")
+        self.assertEqual(out["read"]["clipboard"], [self.COMMAND])
+        self.assertEqual(out["read"]["status"], f"Copied {self.COMMAND}, since Claude could not be reached (claude_unavailable). {self.PASTE}")
+
+    def test_the_status_without_a_clipboard_names_the_code_of_the_rejection(self):
+        out = self.run_tray(mcp=None, can="available", readClick=True, clipboard="fail", sendFails="claude_unavailable")
+        self.assertEqual(out["read"]["clipboard"], [])
+        self.assertEqual(out["read"]["status"], f"Run {self.COMMAND} in a session with Claude, since Claude could not be reached (claude_unavailable).")
+
+    def test_the_status_ignores_a_code_that_is_not_a_string(self):
+        for code in (503, ["x"], {"a": 1}):
+            with self.subTest(code=code):
+                out = self.run_tray(mcp=None, can="available", readClick=True, sendFails=code)
+                self.assertEqual(out["read"]["status"], f"Copied {self.COMMAND}, since Claude could not be reached. {self.PASTE}")
+
     def test_the_status_without_a_clipboard_names_the_reason_too(self):
         cases = (
             ({"can": "off"}, "this view can't send to Claude (off)"),
@@ -4659,6 +4675,199 @@ class GhCommand(GitHubTrayCase):
         out = self.run_tray(mcp={"servers": {"GitHub MCP": {"sha": self.head}}}, can="writers_only", clicks=[".tr-send"])
         self.assertEqual(out["read"]["clipboard"], [])
         self.assertEqual(out["final"]["status"], "Posted 3 notes. ")
+
+
+class TestedByPayload(unittest.TestCase):
+    """The `tests` of each look and the test sites in the page data, built from the layered fixture plus test files."""
+    SERVICE = "src/main/java/com/acme/shop/service/OrderService.java"
+    CONTROLLER = "src/main/java/com/acme/shop/controller/OrderController.java"
+    UNIT = "src/test/java/com/acme/shop/service/OrderServiceTest.java"
+    API = "src/test/java/com/acme/shop/controller/OrderControllerApiTest.java"
+    UNIT_TEXT = ("package com.acme.shop.service;\n\npublic class OrderServiceTest {\n    OrderService orderService;\n\n    @Test\n    void cancelsAnOrder() {\n"
+                 "        orderService.cancelOrder(\"1\");\n    }\n}\n")
+    API_TEXT = ("package com.acme.shop.controller;\n\nimport io.restassured.RestAssured;\n\npublic class OrderControllerApiTest {\n    OrderController controller;\n\n"
+                "    @Test\n    void deletes() {\n    }\n}\n")
+
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        shutil.copytree(os.path.join(FIXTURES, "layered-java"), self.root.name, dirs_exist_ok=True)
+        self.write(self.UNIT, self.UNIT_TEXT)
+        self.write(self.API, self.API_TEXT)
+
+    def write(self, path, text):
+        full = os.path.join(self.root.name, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as fh:
+            fh.write(text)
+
+    def data(self, mutate=None):
+        with open(os.path.join(self.root.name, "content.json")) as fh:
+            c = json.load(fh)
+        if mutate:
+            mutate(c)
+        src = DirSource(self.root.name)
+        html = build.Page(c, facts.compute(src), src, self.root.name).render()
+        blob = next(t for t in re.findall(r"<script[^>]*>(.*?)</script>", html, re.S) if t.strip().startswith("{"))
+        return json.loads(blob)
+
+    @staticmethod
+    def look(c, node, i=0):
+        return next(n for n in c["nodes"] if n["id"] == node)["looks"][i]
+
+    def test_a_service_function_gets_its_direct_unit_test_and_the_site_of_that_test(self):
+        d = self.data()
+        t = d["nodes"]["service"]["look"][0]["tests"]
+        self.assertEqual((t["total"], t["more"], t["counts"], t["entry"]), (1, 0, {"unit": 1}, False))
+        [[sid, group, via]] = t["items"]
+        self.assertEqual((group, via), ("direct", None))
+        site = d["sites"][sid]
+        self.assertTrue(sid.startswith("t"))
+        self.assertEqual((site["kind"], site["level"], site["name"], site["cls"], site["path"]), ("test", "unit", "cancelsAnOrder", "OrderServiceTest", self.UNIT))
+
+    def test_the_test_site_has_no_callers_and_no_entry_since_a_test_shows_its_own_code_only(self):
+        d = self.data()
+        site = d["sites"][d["nodes"]["service"]["look"][0]["tests"]["items"][0][0]]
+        self.assertEqual((site["calls"], site["entry"]), ([], None))
+        self.assertIn("cancelOrder", site["text"])
+
+    def test_an_entry_point_card_has_a_tested_by_section_with_its_api_test_file_and_no_called_from(self):
+        def block(c):
+            self.look(c, "controller")["code"] = {"block": "public Order delete"}
+        d = self.data(block)
+        look = d["nodes"]["controller"]["look"][0]
+        self.assertEqual(look["calls"], [])
+        t = look["tests"]
+        self.assertEqual((t["entry"], t["total"], [g for _, g, _ in t["items"]]), (True, 1, ["controller"]))
+        self.assertEqual((d["sites"][t["items"][0][0]]["kind"], d["sites"][t["items"][0][0]]["level"]), ("file", "api"))
+
+    def test_the_service_card_lists_a_test_of_its_endpoint_through_it_and_the_controller_group_stays_off(self):
+        self.write("src/test/java/com/acme/shop/controller/OrderControllerTest.java",
+                   "package com.acme.shop.controller;\n\npublic class OrderControllerTest {\n    OrderController controller;\n\n    @Test\n    void deletes() {\n"
+                   "        controller.delete(\"1\");\n    }\n}\n")
+        t = self.data()["nodes"]["service"]["look"][0]["tests"]
+        self.assertEqual(sorted((g, via) for _, g, via in t["items"]), [("direct", None), ("through", "OrderController.delete")])
+        self.assertFalse(t["entry"])
+
+    def test_an_entry_point_with_no_api_test_has_no_tests_and_the_entry_flag_for_its_empty_state(self):
+        os.remove(os.path.join(self.root.name, self.API))
+        def block(c):
+            self.look(c, "controller")["code"] = {"block": "public Order delete"}
+        t = self.data(block)["nodes"]["controller"]["look"][0]["tests"]
+        self.assertEqual((t["items"], t["total"], t["entry"]), ([], 0, True))
+
+    def test_a_function_no_test_names_has_an_empty_tests_entry_without_the_entry_flag(self):
+        os.remove(os.path.join(self.root.name, self.UNIT))
+        t = self.data()["nodes"]["service"]["look"][0]["tests"]
+        self.assertEqual((t["items"], t["total"], t["entry"]), ([], 0, False))
+
+    def test_callers_false_leaves_the_card_without_tests(self):
+        def off(c):
+            self.look(c, "service")["callers"] = False
+        d = self.data(off)
+        self.assertIsNone(d["nodes"]["service"]["look"][0]["tests"])
+        self.assertEqual([k for k in d["sites"] if k.startswith("t")], [])
+
+    def test_an_excerpt_that_opens_on_a_class_has_no_tests_section(self):
+        def on_class(c):
+            look = self.look(c, "service")
+            look["code"] = {"block": "public class OrderService"}
+            del look["callers"]
+        d = self.data(on_class)
+        self.assertIsNone(d["nodes"]["service"]["look"][0]["tests"])
+
+    def test_a_test_shown_on_two_cards_is_stored_once_in_the_sites_and_both_cards_point_at_it(self):
+        def twice(c):
+            node = next(n for n in c["nodes"] if n["id"] == "service")
+            node["looks"].append(dict(node["looks"][0], title="Cancel order again"))
+        d = self.data(twice)
+        a, b = (l["tests"]["items"][0][0] for l in d["nodes"]["service"]["look"])
+        self.assertEqual(a, b)
+        self.assertEqual([k for k in d["sites"] if k.startswith("t")], [a])
+
+    def test_only_the_tests_a_card_shows_are_in_the_sites(self):
+        for i in range(10):
+            self.write(f"src/test/java/com/acme/shop/service/More{i}Test.java",
+                       f"package com.acme.shop.service;\n\npublic class More{i}Test {{\n    OrderService orderService;\n\n    @Test\n    void t{i}() {{\n"
+                       "        orderService.cancelOrder(\"1\");\n    }\n}\n")
+        d = self.data()
+        t = d["nodes"]["service"]["look"][0]["tests"]
+        self.assertEqual((t["total"], t["more"] + len(t["items"])), (11, 11))
+        self.assertGreater(t["more"], 0)
+        self.assertEqual(sorted(k for k in d["sites"] if k.startswith("t")), sorted(k for k, _, _ in t["items"]))
+
+    def test_the_map_explanation_says_what_tested_by_lists_and_that_it_is_found_by_name(self):
+        self.assertIn("\"Tested by\" lists the tests that name the function", build.MAP_HOW)
+        self.assertIn("found by name", build.MAP_HOW)
+
+
+class TestedByPageScript(unittest.TestCase):
+    """What page.js and page.css say for the "Tested by" section."""
+
+    def setUp(self):
+        assets = os.path.join(os.path.dirname(HERE), "assets")
+        with open(os.path.join(assets, "page.js")) as fh:
+            self.js = fh.read()
+        with open(os.path.join(assets, "page.css")) as fh:
+            self.css = fh.read()
+
+    def fn(self, name):
+        m = re.search(r"\n  function %s\(.*?(?=\n  function |\n  const \w+ = )" % name, self.js, re.S)
+        self.assertIsNotNone(m, name)
+        return m.group(0)
+
+    def test_alt_t_is_a_drawer_key_that_opens_the_tested_by_list_through_setrel(self):
+        self.assertRegex(self.js, r"KeyT: \(\) => \{[^}]*details\.tested[^}]*setRel\(d, !d\.open\)")
+
+    def test_the_tested_by_summary_announces_alt_t_and_the_arrows_has_the_title_and_the_kbd(self):
+        self.assertIn('<summary aria-keyshortcuts="Alt+T ArrowRight ArrowLeft" title="Alt+T">', self.js)
+        self.assertIn('<kbd aria-hidden="true">Alt+T</kbd>', self.js)
+
+    def test_the_walk_and_the_arrows_cover_both_lists_through_the_shared_rel_class(self):
+        self.assertIn("details.rel > summary, details.rel[open] > .sites > details.site > summary", self.js)
+        self.assertIn('class="rel tested"', self.js)
+        self.assertIn('class="rel callers"', self.js)
+        self.assertNotIn("details.callers > summary", self.js)
+
+    def test_the_shared_selectors_and_fill_pick_the_filler_by_the_modifier_class(self):
+        self.assertIn("const FILL = {callers: fillCallers, tested: fillTested};", self.js)
+        self.assertRegex(self.js, r"const fillRel = d => FILL\[d\.classList\.contains\('tested'\) \? 'tested' : 'callers'\]\(d\);")
+        self.assertIn("if (det.matches('details.rel')) fillRel(det);", self.js)
+
+    def test_the_section_is_drawn_for_every_look_with_a_tests_entry_and_not_only_when_there_are_callers(self):
+        self.assertRegex(self.js, r"\$\{l\.tests \? `<details class=\"rel tested\"")
+        self.assertRegex(self.js, r"\$\{l\.calls && l\.calls\.length \? `<details class=\"rel callers\"")
+
+    def test_the_summary_counts_tests_by_level_and_the_empty_state_names_the_controller_only_on_an_entry_card(self):
+        body = re.search(r"function testedSummary\(t\) \{.*?\n  \}", self.js, re.S).group(0)
+        self.assertIn("No test names this function${t.entry ? ' or its controller' : ''}", body)
+        self.assertIn("Tested by ${t.total} ${t.total === 1 ? 'test' : 'tests'}, ${by}", body)
+        self.assertIn("const LEVELS = {api: 'API', integration: 'integration', unit: 'unit'};", self.js)
+
+    def test_a_test_row_shows_its_level_and_through_x_or_names_the_controller(self):
+        self.assertIn("const VIA = {through: via => `through ${esc(via)}`, controller: () => 'names the controller'};", self.js)
+        body = self.fn("siteHTML")
+        self.assertIn('class="entry lv-${s.level}"', body)
+        self.assertIn("VIA[how](via)", body)
+
+    def test_more_tests_than_shown_are_counted_in_a_line_after_the_list(self):
+        body = self.fn("fillTested")
+        self.assertIn("and ${t.more} more ${t.more === 1 ? 'test' : 'tests'} not shown", body)
+
+    def test_an_opened_test_prints_neither_where_the_call_starts_nor_no_caller_found(self):
+        body = self.fn("fillSite")
+        self.assertRegex(body, r"const next = s\.calls\.length \|\| s\.level \? ''")
+        m = re.search(r"const next = (.*?);\n", body, re.S)
+        self.assertTrue(m.group(1).startswith("s.calls.length || s.level ? ''"))
+
+    def test_the_two_sections_share_one_set_of_rules_in_the_styles(self):
+        self.assertRegex(self.css, r"\.rel\{margin-top:14px;")
+        self.assertIn(".rel>summary", self.css)
+        self.assertNotRegex(self.css, r"(?<![\w-])\.callers[{>\[ ,]")
+
+    def test_the_scan_is_explained_inside_the_section(self):
+        self.assertIn("TESTED_SCAN", self.js)
+        self.assertIn("a test that reaches the code another way is not listed".lower(), self.js.lower())
 
 
 if __name__ == "__main__":

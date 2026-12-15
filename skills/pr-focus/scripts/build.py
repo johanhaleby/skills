@@ -16,6 +16,7 @@ import excerpts
 import facts as facts_mod
 import lang
 import stored
+import tested_by as tested_mod
 from content import esc, inline, plain, wbr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +29,7 @@ ICON = {
     "code": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>',
     "ext": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     "prev": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    "check": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     "flow": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v6a4 4 0 0 0 4 4h8M14 10l4 4-4 4"/></svg>',
     "next": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
     "expand": '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>',
@@ -54,7 +56,7 @@ MAP_HOW = ("An arrow points from a class to a class it uses. Green boxes are the
            "or the one green box's own arrows, until you point at a class. "
            "Small boxes are small files. Click a class to read what it does, what to look at, and its code. The numbers are the reading order. "
            "Under each piece of code, \"Called from\" lists the functions that call it, each with its own callers, up to the endpoint, listener "
-           "or job where the call starts. A dashed arrow labelled \"through X\" is a call through the port X, which this PR doesn't change. A solid "
+           "or job where the call starts. \"Tested by\" lists the tests that name the function, found by name, so a test that reaches it another way is not listed. A dashed arrow labelled \"through X\" is a call through the port X, which this PR doesn't change. A solid "
            "arrow labelled \"uses X\" means the class uses a name X that is declared in the other class's file, and not the class that file is named after.")
 STORIES_HEADING = "Domain stories"
 DRAWER_HEADINGS = ["Uses", "Used by", "Points to check"]
@@ -338,7 +340,7 @@ class Page:
 
     def payload(self):
         repo_url, languages = self.f["repo_url"], set()
-        self.callers = None
+        self.callers = self.tested = None
         nodes, sites, whole = {}, {}, {}
         site_ids = {}
         for nid in [n["id"] for n in self.order]:
@@ -354,7 +356,7 @@ class Page:
                         whole[ex["path"]] = self.whole_file(ex["path"])
                     code = dict(path=ex["path"], start=ex["start"], end=ex["end"], lang=ex["lang"], text=ex["text"], gh=excerpts.github_url(repo_url, ex),
                                 **self.marks(ex["path"], ex["start"], ex["end"]))
-                calls = []
+                calls, tested, rcv = [], None, None
                 want = l.get("callers")
                 if want is not False and code and (adapter := lang.adapter_of_lang(code["lang"])) and getattr(adapter, "CALLERS", True):
                     if self.callers is None:
@@ -364,8 +366,13 @@ class Page:
                     else:
                         sym, rcv = (want, None) if isinstance(want, str) else (want["symbol"], want.get("receiver"))
                         calls = self.callers.for_excerpt(ex["path"], sym, ex["start"], ex["end"], receiver=rcv)
+                    if self.tested is None:
+                        self.tested = tested_mod.TestedBy(self.callers)
+                    sym = sym if want is not None else self.callers.symbol_at(ex["path"], ex["start"], ex["end"])
+                    if sym:
+                        tested = self.tested.for_card(ex["path"], sym, self.callers.def_line(ex["path"], sym, ex["start"], ex["end"]), calls, rcv)
                 looks.append(dict(title=inline(l["title"]), text=inline(l["text"]), why=C.why_html(self.resolve_whys(l["why"])), code=code,
-                                  calls=calls))
+                                  calls=calls, tests=tested))
             nodes[nid] = dict(n=self.num.get(nid), title=self.title(nid), sub=self.sub(nid), layer=self.layer(nid), status=self.status(nid),
                               skim=bool(n.get("skim")), files=self.file_links(nid), summary=inline(n["summary"], self.titles),
                               why=C.why_html(self.resolve_whys(n["why"])), look=looks)
@@ -380,6 +387,18 @@ class Page:
             for nd in nodes.values():
                 for l in nd["look"]:
                     l["calls"] = [site_ids[k] for k in l["calls"]]
+        if self.tested:
+            for i, key in enumerate(self.tested.sites):
+                site_ids[key] = f"t{i}"
+            for key, s in self.tested.sites.items():
+                languages.add(lang.lang(s["path"]))
+                sites[site_ids[key]] = dict(kind=s["kind"], level=s["level"], path=s["path"], name=s["name"], cls=s["cls"], within=s["within"], lines=s["lines"],
+                                            start=s["start"], end=s["end"], text=s["text"], gh=s["gh"], entry=None, lang=lang.lang(s["path"]), calls=[],
+                                            **self.marks(s["path"], s["start"], s["end"]))
+            for nd in nodes.values():
+                for l in nd["look"]:
+                    if l["tests"]:
+                        l["tests"]["items"] = [[site_ids[k], g, via] for k, g, via in l["tests"]["items"]]
         node_of = self.path_id
         edges = [dict(a=node_of[e["a"]], b=node_of[e["b"]], via=e["via"], through=e.get("through")) for e in self.f["edges"]
                  if e["a"] in node_of and e["b"] in node_of and node_of[e["a"]] in self.on_map and node_of[e["b"]] in self.on_map]
