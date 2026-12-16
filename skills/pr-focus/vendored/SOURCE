@@ -1,3 +1,3 @@
-version: 1.6.0
-commit: d26c9645fbcdc874f581c9e97a1a97e07b2625a1
+version: 1.7.0
+commit: c4750318ca34949103cd6eb2352dbd9c0a9d4364
 files: lock-hits.py boundary-cycles.py unpiped.py find_lenses.py tests-rules.md

@@ -1154,21 +1154,23 @@ class WholeFileExpander(unittest.TestCase):
         self.assertIn("drawer.getBoundingClientRect()", r)
         self.assertIn("drawer.querySelector('.dh')", r)
         self.assertIn("top = box.top + (head ? head.offsetHeight : 0)", r)
-        self.assertIn("drawer.scrollTo(", r)
+        self.assertIn("scrollDrawer(", r)
         for window_based in ("window.", "innerHeight", "scrollIntoView", "scrollBy"):
             self.assertNotIn(window_based, r)
 
     def test_reveal_skips_the_scroll_when_a_third_of_the_visible_height_or_the_whole_span_shows(self):
         r = self.reveal_code()
-        self.assertIn("if (shown >= Math.min(b - a, (box.bottom - top) / 3)) return;", r)
-        self.assertLess(r.index("if (shown >="), r.index("drawer.scrollTo("))
+        self.assertIn("if (shown >= (all ? b - a : Math.min(b - a, (box.bottom - top) / 3))) return;", r)
+        self.assertLess(r.index("if (shown >="), r.index("scrollDrawer("))
 
     def test_reveal_puts_the_target_twelve_pixels_under_the_header(self):
-        self.assertIn("top: Math.max(0, drawer.scrollTop + to.getBoundingClientRect().top - top - 12)", self.reveal_code())
+        self.assertIn("scrollDrawer(drawer.scrollTop + to.getBoundingClientRect().top - top - 12)", self.reveal_code())
+        self.assertIn("drawer.scrollTo({top: Math.max(0, top), behavior});", self.js)
 
     def test_reveal_is_smooth_unless_the_reader_prefers_reduced_motion(self):
         self.assertIn("const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';", self.js)
-        self.assertIn("behavior: motion()", self.reveal_code())
+        self.assertIn("const behavior = motion();", self.js)
+        self.assertIn("drawer.scrollTo({top: Math.max(0, top), behavior});", self.js)
 
     def test_reveal_leaves_focus_where_it_is(self):
         self.assertNotIn("focus(", self.reveal_code())
@@ -1188,7 +1190,7 @@ class WholeFileExpander(unittest.TestCase):
 
     def test_collapsing_the_whole_file_scrolls_the_card_back_to_where_it_sat_and_forgets_it(self):
         t = self.toggle_whole()
-        back = "if (ex.dataset.sat) drawer.scrollTo({top: Math.max(0, drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat), behavior: motion()});"
+        back = "if (ex.dataset.sat) scrollDrawer(drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat);"
         self.assertIn(back, t)
         self.assertLess(t.index(back), t.index("delete ex.dataset.sat;"))
         self.assertLess(t.index("fillCode(ex, full, true)"), t.index(back))
@@ -1276,14 +1278,14 @@ class WholeFileExpander(unittest.TestCase):
         self.assertIn("if (!right && !site.open) {", h)
         self.assertIn("list.open = false;", h)
         self.assertIn("list.querySelector(':scope > summary').focus(", h)
-        self.assertIn("} else site.open = right;", h)
-        self.assertLess(h.index("if (!right && !site.open)"), h.index("site.open = right"))
+        self.assertIn("else site.open = right;", h)
+        self.assertLess(h.index("if (!right && !site.open)"), h.index("else site.open = right;"))
 
     def test_bare_right_and_left_on_the_callers_summary_open_filling_and_close_it(self):
         h = self.arrows()
         self.assertIn("t.matches('details.rel > summary')", h)
         self.assertIn("setRel(list, right);", h)
-        self.assertRegex(self.js, r"const setRel = \(d, open\) => \{ d\.open = open; if \(open\) fillRel\(d\); \};")
+        self.assertRegex(self.js, r"const setRel = \(d, open\) => \{ const was = d\.open; d\.open = open; if \(open\) \{ fillRel\(d\); if \(!was\) revealOpened\(d\); \} \};")
 
     def test_alt_r_opens_the_callers_through_setrel_so_they_are_filled(self):
         self.assertRegex(self.js, r"KeyR: \(\) => \{[^}]*setRel\(d, !d\.open\)")
@@ -1316,10 +1318,11 @@ class WholeFileExpander(unittest.TestCase):
         self.assertIn("wasOpen = list.open;", h)
         self.assertIn("setRel(list, right);", h)
         self.assertIn("right && wasOpen && list.querySelector(':scope > .sites > details.site > summary')", h)
-        self.assertIn("first.parentElement.open = true;", h)
+        self.assertIn("openSite(first.parentElement);", h)
+        self.assertIn("const openSite = site => { site.open = true; fillSite(site); revealOpened(site); };", self.js)
         self.assertIn("first.focus(", h)
         self.assertLess(h.index("wasOpen = list.open"), h.index("setRel(list, right)"))
-        self.assertLess(h.index("first.parentElement.open = true;"), h.index("first.focus("))
+        self.assertLess(h.index("openSite(first.parentElement);"), h.index("first.focus("))
 
     def test_a_site_summary_announces_the_arrow_keys_that_open_and_close_it(self):
         m = re.search(r"function siteHTML\(k, how, via\) \{.*?<summary([^>]*)>", self.js, re.S)
@@ -4924,17 +4927,17 @@ class WholeTestPage(WholeTestFixture):
     """The "Show the whole test" button, run by page.js in node (map_keys_harness.js) on the payload of the fixture."""
     BOXES = [dict(id=i, x=100 * k, y=0, w=80, h=40) for k, i in enumerate(["service", "controller", "repository", "model"])]
     READS = {"btn": ".tested .xbtn", "label": ".tested .xbtn span", "rows": ".tested .ex .cl", "hit": ".tested .ex .ln.hit", "ex": ".tested .ex",
-             "rest": ".tested .gh.rest", "callerBtn": ".callers .xbtn", "card": ".looks > li > .ex"}
+             "rest": ".tested .gh.rest", "callerBtn": ".callers .xbtn", "card": ".looks > li > .ex", "sections": "details.rel", "sites": "details.site"}
 
     @classmethod
     def setUpClass(cls):
         with open(os.path.join(os.path.dirname(HERE), "assets", "page.js")) as fh:
             cls.js = fh.read()
 
-    def run_page(self, steps, mutate=None):
+    def run_page(self, steps, mutate=None, smooth=False):
         if not shutil.which("node"):
             self.skipTest("node is not installed")
-        scenario = dict(boxes=self.BOXES, payload=self.data(mutate), steps=steps, reads=self.READS)
+        scenario = dict(boxes=self.BOXES, payload=self.data(mutate), steps=steps, reads=self.READS, reducedMotion=not smooth)
         r = subprocess.run(["node", os.path.join(HERE, "map_keys_harness.js")], input=json.dumps({"js": self.js, "scenario": scenario}),
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -5037,6 +5040,154 @@ class WholeTestPage(WholeTestFixture):
         # the third step before the end is the closed one, so read the three snapshots in order
         self.assertEqual([[e["hidden"] for e in x["reads"]["rest"]] for x in (closed, opened, back)], [[True], [False], [True]])
         self.assertEqual(len(opened["reads"]["rows"]), tested_by.MAX_WHOLE)
+
+    # The drawer scrolls through drawer.scrollTo. The stub has no layout, so each scenario feeds the rectangles page.js measures: a drawer 600 high at the top of
+    # the page, a sticky header of 40, so a summary shown from the top sits at 40 + 12 and a target is its position in the drawer's content minus 52.
+    FRAME = [dict(sel="#drawer", top=0, height=600), dict(sel=".dh", top=0, height=40)]
+    FOLD = 800
+    SUMMARY = "details.tested > summary"
+    ROW_SUMMARY = f"{ROW} > summary"
+
+    def layout(self, *rules, scroll_top=None):
+        step = {"layout": self.FRAME + [dict(r, content=True) for r in rules]}
+        return dict(step, scrollTop=scroll_top) if scroll_top is not None else step
+
+    @staticmethod
+    def key_alt(code):
+        return {"key": dict(code=code, alt=True)}
+
+    @staticmethod
+    def key_plain(key):
+        return {"key": dict(code=key, key=key)}
+
+    @staticmethod
+    def open_sections(snap):
+        return {c for e in snap["reads"]["sections"] if e["open"] for c in e["cls"] if c in ("callers", "tested")}
+
+    @staticmethod
+    def scrolls(snaps):
+        return [c for s in snaps for c in s["scrolls"]]
+
+    def below_the_fold(self):
+        """Both lists and every row closed or open sit below the visible part of the drawer."""
+        return self.layout(dict(sel="details.rel > summary", top=self.FOLD, height=30), dict(sel="details.rel", top=self.FOLD, height=400),
+                           dict(sel="details.site > summary", top=self.FOLD, height=30), dict(sel="details.site", top=self.FOLD, height=200))
+
+    def test_alt_r_alt_t_and_right_on_a_closed_section_below_the_fold_scroll_once_with_its_summary_to_the_top(self):
+        opened = [{"open": "service"}, self.below_the_fold()]
+        for name, section, steps in (
+                ("Alt+R", "callers", [self.key_alt("KeyR")]), ("Alt+T", "tested", [self.key_alt("KeyT")]),
+                ("Right on Called from", "callers", [{"focusSel": "details.callers > summary"}, self.key_plain("ArrowRight")]),
+                ("Right on Tested by", "tested", [{"focusSel": self.SUMMARY}, self.key_plain("ArrowRight")])):
+            with self.subTest(name):
+                snaps = self.run_page(opened + steps)
+                self.assertEqual([c["top"] for c in self.scrolls(snaps)], [self.FOLD - 52])
+                self.assertEqual(self.open_sections(snaps[-1]), {section})
+
+    def test_a_section_that_opens_with_its_content_already_in_view_does_not_scroll(self):
+        in_view = self.layout(dict(sel="details.rel > summary", top=100, height=30), dict(sel="details.rel", top=100, height=400))
+        for name, section, steps in (("Alt+R", "callers", [self.key_alt("KeyR")]), ("Alt+T", "tested", [self.key_alt("KeyT")]),
+                                     ("Right", "tested", [{"focusSel": self.SUMMARY}, self.key_plain("ArrowRight")])):
+            with self.subTest(name):
+                snaps = self.run_page([{"open": "service"}, in_view] + steps)
+                self.assertEqual(self.scrolls(snaps), [])
+                self.assertEqual(self.open_sections(snaps[-1]), {section})
+
+    def test_right_on_an_open_list_opens_its_first_row_and_scrolls_once_to_it(self):
+        steps = [{"open": "service"}, self.below_the_fold(), {"openDetails": "details.tested"}, {"focusSel": self.SUMMARY}, self.key_plain("ArrowRight")]
+        snaps = self.run_page(steps)
+        self.assertEqual(self.scrolls(snaps[:-1]), [])
+        self.assertEqual([c["top"] for c in snaps[-1]["scrolls"]], [self.FOLD - 52])
+        self.assertEqual([r["open"] for r in snaps[-1]["reads"]["sites"]], [True])
+
+    def test_right_on_a_closed_row_below_the_fold_opens_it_and_scrolls_once(self):
+        steps = [{"open": "service"}, self.below_the_fold(), {"openDetails": "details.tested"}, {"focusSel": self.ROW_SUMMARY}, self.key_plain("ArrowRight")]
+        snaps = self.run_page(steps)
+        self.assertEqual(self.scrolls(snaps[:-1]), [])
+        self.assertEqual([c["top"] for c in snaps[-1]["scrolls"]], [self.FOLD - 52])
+
+    def test_rendering_the_drawer_and_a_toggle_that_no_click_caused_do_not_scroll(self):
+        snaps = self.run_page([self.below_the_fold(), {"open": "service"}, {"openDetails": "details.tested"}, {"openDetails": self.ROW}])
+        self.assertEqual(self.scrolls(snaps), [])
+        self.assertEqual(self.open_sections(snaps[-1]), {"tested"})
+        self.assertEqual(len(snaps[-1]["reads"]["rows"]), 6)
+
+    def test_a_toggle_after_a_click_on_the_summary_scrolls_once_and_the_next_toggle_does_not(self):
+        steps = [{"open": "service"}, self.below_the_fold(), {"click": self.SUMMARY, "openDetails": "details.tested"}]
+        snaps = self.run_page(steps + [{"openDetails": self.ROW}])
+        self.assertEqual([c["top"] for c in snaps[-2]["scrolls"]], [self.FOLD - 52])
+        self.assertEqual(snaps[-1]["scrolls"], [])
+
+    def test_a_toggle_after_a_click_on_another_summary_does_not_scroll(self):
+        steps = [{"open": "service"}, self.below_the_fold(), {"click": "details.callers > summary", "openDetails": "details.tested"}]
+        self.assertEqual(self.scrolls(self.run_page(steps)), [])
+
+    def test_a_click_on_a_row_summary_scrolls_once_when_its_toggle_comes(self):
+        steps = [{"open": "service"}, self.below_the_fold(), {"openDetails": "details.tested"}, {"click": self.ROW_SUMMARY, "openDetails": self.ROW}]
+        self.assertEqual([c["top"] for c in self.run_page(steps)[-1]["scrolls"]], [self.FOLD - 52])
+
+    # An opened test in a box of 300 that fits the drawer, its first row the padding above line 6, its call on line 10
+    WHOLE = [dict(sel="details.tested .ex", top=870, height=300), dict(sel=".ln.pad", top=870, height=10), dict(sel='.ln[data-l="6"]', top=880, height=20),
+             dict(sel='.ln[data-l="10"]', top=1000, height=20), dict(sel='.ln[data-l="15"]', top=1100, height=20), dict(sel=".ln", top=900, height=20)]
+
+    def test_alt_e_on_a_closed_test_row_scrolls_only_once_when_the_toggle_follows(self):
+        steps = [{"open": "service"}, {"openDetails": "details.tested"}, self.layout(*self.WHOLE),
+                 {"focusSel": self.ROW_SUMMARY}]
+        snaps = self.run_page(steps + [self.ALT_E, {"toggle": self.ROW}])
+        self.assertEqual([c["top"] for c in snaps[-2]["scrolls"]], [870 - 52])
+        self.assertEqual(snaps[-1]["scrolls"], [])
+
+    def test_alt_e_on_a_test_that_fits_the_drawer_shows_it_from_the_first_line_of_the_method_and_a_longer_one_from_its_call(self):
+        fits = self.run_page(self.OPEN + [self.layout(*self.WHOLE), {"focusSel": self.ROW_SUMMARY}, self.ALT_E])[-1]
+        self.assertEqual([c["top"] for c in fits["scrolls"]], [870 - 52])
+        tall = [dict(self.WHOLE[0], height=700)] + self.WHOLE[1:]
+        long = self.run_page(self.OPEN + [self.layout(*tall), {"focusSel": self.ROW_SUMMARY}, self.ALT_E])[-1]
+        self.assertEqual([c["top"] for c in long["scrolls"]], [1000 - 52])
+
+    def test_closing_a_row_whose_summary_shows_does_not_scroll_and_one_that_is_out_of_the_visible_part_does(self):
+        for top, expected in ((100, []), (20, [0]), (self.FOLD, [self.FOLD - 52])):
+            with self.subTest(top=top):
+                steps = self.OPEN + [self.layout(dict(sel="details.site > summary", top=top, height=30)), {"focusSel": self.ROW_SUMMARY},
+                                     self.key_plain("ArrowLeft"), {"toggle": self.ROW}]
+                snaps = self.run_page(steps)
+                self.assertEqual([c["top"] for c in self.scrolls(snaps[-2:])], expected)
+                self.assertFalse(snaps[-1]["reads"]["sites"][0]["open"])
+
+    def test_a_close_after_a_click_on_the_summary_never_scrolls_even_when_the_summary_is_partly_below_the_edge(self):
+        cut = self.layout(dict(sel="details.rel > summary", top=580, height=30), dict(sel="details.site > summary", top=580, height=30))
+        for name, summary, details in (("row", self.ROW_SUMMARY, self.ROW), ("section", self.SUMMARY, "details.tested")):
+            with self.subTest(name):
+                snaps = self.run_page(self.OPEN + [cut, {"click": summary, "closeDetails": details}])
+                self.assertEqual(snaps[-1]["scrolls"], [])
+                self.assertFalse(snaps[-1]["reads"]["sites" if name == "row" else "sections"][-1 if name == "row" else 1]["open"])
+
+    def test_a_close_by_key_scrolls_once_when_the_summary_is_partly_below_the_edge(self):
+        cut = self.layout(dict(sel="details.rel > summary", top=580, height=30), dict(sel="details.site > summary", top=580, height=30))
+        row = self.run_page(self.OPEN + [cut, {"focusSel": self.ROW_SUMMARY}, self.key_plain("ArrowLeft"), {"toggle": self.ROW}])
+        self.assertEqual([c["top"] for c in self.scrolls(row[-2:])], [580 - 52])
+        section = self.run_page([{"open": "service"}, {"openDetails": "details.tested"}, cut, self.key_alt("KeyT"), {"toggle": "details.tested"}])
+        self.assertEqual([c["top"] for c in self.scrolls(section[-2:])], [580 - 52])
+
+    def test_closing_a_list_scrolls_only_when_its_summary_is_out_of_the_visible_part(self):
+        for top, expected in ((100, []), (self.FOLD, [self.FOLD - 52])):
+            with self.subTest(top=top):
+                steps = [{"open": "service"}, {"openDetails": "details.tested"}, self.layout(dict(sel="details.rel > summary", top=top, height=30)),
+                         {"focusSel": self.SUMMARY}, self.key_plain("ArrowLeft"), {"toggle": "details.tested"}]
+                self.assertEqual([c["top"] for c in self.scrolls(self.run_page(steps)[-2:])], expected)
+
+    def test_a_second_alt_e_during_a_smooth_scroll_lands_it_first_and_collapses_to_where_the_row_sat(self):
+        # the row sits at 500 of the content with the drawer scrolled to 200, so it sat 300 below the drawer's top
+        layout = self.layout(*self.WHOLE, dict(sel="details.tested details.site", top=500, height=400), scroll_top=200)
+        steps = self.OPEN + [layout, {"focusSel": self.ROW_SUMMARY}, self.ALT_E, self.ALT_E]
+        first, second = self.run_page(steps, smooth=True)[-2:]
+        self.assertEqual(first["scrolls"], [{"top": 870 - 52, "behavior": "smooth"}])
+        self.assertEqual(second["scrolls"], [{"top": 870 - 52, "behavior": "instant"}, {"top": 200, "behavior": "smooth"}])
+        self.assertEqual(self.texts(second, "label"), ["Show the whole test (10 lines)"])
+
+    def test_a_second_alt_e_without_a_scroll_in_motion_does_not_jump(self):
+        layout = self.layout(*self.WHOLE, dict(sel="details.tested details.site", top=500, height=400), scroll_top=200)
+        second = self.run_page(self.OPEN + [layout, {"focusSel": self.ROW_SUMMARY}, self.ALT_E, self.ALT_E])[-1]
+        self.assertEqual([c["behavior"] for c in second["scrolls"]], ["auto"])
 
 
 class TestedByPageScript(unittest.TestCase):

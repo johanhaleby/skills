@@ -10,6 +10,13 @@
 // from the real markup, parsed into the stub's elements (parseInto). Its steps may also be {open: boxId}, {click: selector}, {openDetails: selector}
 // (opens a details element and fires its toggle event) and {focusSel: selector}, and a key step may name {targetSel: selector}. scenario.reads is
 // {name: selector}, each snapshot then lists what those selectors match as {cls, id, hidden, open, expanded, text, dl, title}.
+// Layout: the stub has none, so a step {layout: [{sel, top, height, content}], scrollTop} feeds the rectangles page.js measures. The first rule whose selector the element
+// matches gives its getBoundingClientRect (top, height) and its offsetHeight and clientHeight (height); content true means top is a position in the drawer's scrolling
+// content, so the element moves with drawer.scrollTop. The drawer is assumed to sit at top 0 of the page. Rules persist while the drawer redraws its elements.
+// Every drawer.scrollTo({top, behavior}) is recorded, and a snapshot's scrolls lists those the step made. Only a smooth scroll leaves scrollTop where it was, as a
+// browser does while it moves; any other behavior sets it at once. scenario.reducedMotion false makes page.js ask for smooth (it is true by default, so 'auto').
+// {closeDetails: selector} closes a details element the same way, firing its toggle event.
+// A step {toggle: selector} fires the toggle event of a details element that script already opened or closed, as the browser does after the code that did it.
 // Environment assumption: a key on a focused button follows the browser's own rule, Enter that nothing prevented clicks it.
 const vm = require('vm');
 
@@ -78,11 +85,12 @@ class Fake {
     return (!c.tag || c.tag === this.tagName.toLowerCase()) && (!c.id || c.id === this.id) && c.classes.every(k => this.cls.has(k))
       && c.attrs.every(([n, v, op]) => { const a = this.attr(n); return v === undefined ? a !== null : op === '^' ? a !== null && a.startsWith(v) : a === v; }) && !c.not.some(n => this.one(n));
   }
-  chainMatches(chain, i) {
+  // `scope`, for a selector that starts with :scope >, is the element the first compound must be a child of
+  chainMatches(chain, i, scope) {
     if (!this.one(chain[i].c)) return false;
-    if (i === 0) return true;
-    if (chain[i].rel === '>') return !!this.parent && this.parent.chainMatches(chain, i - 1);
-    for (let p = this.parent; p; p = p.parent) if (p.chainMatches(chain, i - 1)) return true;
+    if (i === 0) return !scope || this.parent === scope;
+    if (chain[i].rel === '>') return !!this.parent && this.parent.chainMatches(chain, i - 1, scope);
+    for (let p = this.parent; p; p = p.parent) if (p.chainMatches(chain, i - 1, scope)) return true;
     return false;
   }
   matches(sel) { return parseSelector(sel).some(ch => this.chainMatches(ch, ch.length - 1)); }
@@ -90,14 +98,20 @@ class Fake {
   contains(o) { for (let e = o; e; e = e.parent) if (e === this) return true; return false; }
   querySelectorAll(sel) {
     const m = /^:scope\s*>\s*(.+)$/.exec(sel.trim());
-    return m ? this.children.filter(c => c.matches(m[1])) : this.all().filter(e => e.matches(sel));
+    return m ? this.all().filter(e => parseSelector(m[1]).some(ch => e.chainMatches(ch, ch.length - 1, this))) : this.all().filter(e => e.matches(sel));
   }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   addEventListener(t, f) { (this.listeners[t] ||= []).push(f); }
   getClientRects() { return this.hidden ? [] : [this.rect]; }
-  getBoundingClientRect() { const r = this.rect; return {left: r.left, top: r.top, width: r.width, height: r.height, right: r.left + r.width, bottom: r.top + r.height}; }
+  getBoundingClientRect() { const r = this.rectOf(); return {left: r.left, top: r.top, width: r.width, height: r.height, right: r.left + r.width, bottom: r.top + r.height}; }
   scrollIntoView() { this.scrolled = (this.scrolled || 0) + 1; }
-  scrollTo() {}
+  scrollTo(o) { (this.scrollCalls ||= []).push({top: o.top, behavior: o.behavior}); if (o.behavior !== 'smooth') this.scrollTop = o.top; }
+  rectOf() {
+    const rule = this.doc && this.doc.layout && this.doc.layout.find(l => this.matches(l.sel));
+    return rule ? {left: 0, top: rule.top - (rule.content ? this.doc.drawerEl.scrollTop : 0), width: 0, height: rule.height} : this.rect;
+  }
+  get offsetHeight() { return this.rectOf().height; }
+  get clientHeight() { return this.rectOf().height; }
   focus() {
     const prev = this.doc.activeElement;
     this.doc.activeElement = this;
@@ -124,6 +138,7 @@ async function main() {
     createElementNS: (_, t) => mk(t, t, new Fake('div')),
   };
   root.doc = body.doc = doc;
+  doc.layout = [];
   doc.activeElement = body;
 
   const ids = scenario.boxes.map(b => b.id);
@@ -199,7 +214,7 @@ async function main() {
     localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
     location: {hash: '', pathname: '/', search: ''},
     history: {pushState: (_, __, url) => { sandbox.location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : ''; }},
-    matchMedia: () => ({matches: true, addEventListener() {}}), addEventListener() {}, innerWidth: 1400,
+    matchMedia: () => ({matches: scenario.reducedMotion !== false, addEventListener() {}}), addEventListener() {}, innerWidth: 1400,
     requestAnimationFrame: cb => { cb(); return 0; }, ResizeObserver: class { observe() {} }, getSelection: () => '',
     parseInt, String, Object, Array, Number, Error,
   };
@@ -208,6 +223,7 @@ async function main() {
   vm.createContext(sandbox);
   vm.runInContext(js, sandbox);
 
+  doc.drawerEl = byId.drawer;
   const label = e => e ? e.label : null;
   const snapshot = (prevented, extra) => ({
     focus: label(doc.activeElement),
@@ -239,13 +255,19 @@ async function main() {
   for (const step of scenario.steps) {
     let prevented = false;
     const pick = sel => root.querySelector(sel) || (() => { throw new Error(`no element ${sel}`); })();
+    byId.drawer.scrollCalls = [];
+    if (step.layout) doc.layout = step.layout;
+    if (step.scrollTop !== undefined) byId.drawer.scrollTop = step.scrollTop;
     if (step.open) labelled(`node:${step.open}`).click();
     if (step.click) pick(step.click).click();
     if (step.openDetails) { const d = pick(step.openDetails); d.open = true; (doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
+    if (step.closeDetails) { const d = pick(step.closeDetails); d.open = false; (doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
+    if (step.toggle) { const d = pick(step.toggle); (doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
     if (step.focusSel) pick(step.focusSel).focus();
     if (step.focus) labelled(step.focus).focus();
     if (step.key) prevented = press(step.key, step.targetSel ? pick(step.targetSel) : step.target ? labelled(step.target) : doc.activeElement);
     const snap = snapshot(prevented);
+    snap.scrolls = byId.drawer.scrollCalls;
     snap.drawerOpen = byId.drawer.cls.has('open');
     snap.focusSel = doc.activeElement && doc.activeElement.cls ? [...doc.activeElement.cls].join(' ') : null;
     snap.reads = Object.fromEntries(Object.entries(scenario.reads || {}).map(([k, sel]) => [k, root.querySelectorAll(sel).map(e => ({

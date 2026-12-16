@@ -346,6 +346,7 @@
   // Expanding remembers where the card sat in the drawer and scrolls to the card's lines when too little of them shows. Collapsing scrolls the card back to where it sat.
   let expansions = 0;
   function toggleWhole(btn) {
+    land();
     const ex = drawer.querySelector('#ex-' + btn.dataset.x), {c} = sourceOf(ex);
     // A test row sits back where it was, a card's file the same
     const card = ex.closest('details.site') || ex.closest('li');
@@ -356,22 +357,39 @@
       ex.dataset.sat = sat; ex.dataset.expansion = ++expansions;
       const g = ex.querySelector(`.gl[data-l="${c.start}"]`); ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1); g.tabIndex = 0; g.focus({preventScroll: true});
       const first = ex.querySelector(`.ln[data-l="${c.start}"]`);
-      reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));
+      // A test that fits in the drawer shows from its own first line, a longer one or a file shows its lines
+      if (ex.dataset.site && ex.getBoundingClientRect().height <= visibleHeight() - 12) reveal(ex.querySelector('.ln'), ex, ex, true);
+      else reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));
     } else {
       rowOf(ex).querySelector('.xbtn').focus({preventScroll: true});
-      if (ex.dataset.sat) drawer.scrollTo({top: Math.max(0, drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat), behavior: motion()});
+      if (ex.dataset.sat) scrollDrawer(drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat);
       delete ex.dataset.sat;
     }
   }
   const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-  // When less than a third of the drawer's height, or less than all, of the code from `from` to `till` shows, scroll the drawer so `to` sits just under the sticky header. Focus stays where it is.
-  function reveal(to, from, till) {
+  // A smooth scroll keeps moving the drawer for a while, so a measure taken meanwhile is wrong. `aim` is where the last scroll is headed, and land() jumps there before the next measure.
+  let aim = null;
+  const land = () => { if (aim !== null) drawer.scrollTo({top: aim, behavior: 'instant'}); aim = null; };
+  const scrollDrawer = top => {
+    const behavior = motion();
+    aim = behavior === 'smooth' ? Math.max(0, top) : null;
+    drawer.scrollTo({top: Math.max(0, top), behavior});
+  };
+  drawer.addEventListener('scrollend', () => { aim = null; });
+  ['wheel', 'touchstart', 'pointerdown'].forEach(t => drawer.addEventListener(t, () => { aim = null; }, {passive: true}));
+  const visibleHeight = () => drawer.clientHeight - (drawer.querySelector('.dh') || {offsetHeight: 0}).offsetHeight;
+  // When less than a third of the drawer's height, or less than all, of the code from `from` to `till` shows, scroll the drawer so `to` sits just under the sticky header. `all` wants every line of it shown. Focus stays where it is.
+  function reveal(to, from, till, all = false) {
+    land();
     const box = drawer.getBoundingClientRect(), head = drawer.querySelector('.dh'), top = box.top + (head ? head.offsetHeight : 0);
     const a = from.getBoundingClientRect().top, b = till.getBoundingClientRect().bottom;
     const shown = Math.min(box.bottom, b) - Math.max(top, a);
-    if (shown >= Math.min(b - a, (box.bottom - top) / 3)) return;
-    drawer.scrollTo({top: Math.max(0, drawer.scrollTop + to.getBoundingClientRect().top - top - 12), behavior: motion()});
+    if (shown >= (all ? b - a : Math.min(b - a, (box.bottom - top) / 3))) return;
+    scrollDrawer(drawer.scrollTop + to.getBoundingClientRect().top - top - 12);
   }
+  // An opened "Called from", "Tested by" or row brings its summary to the top when too little of it shows. A closed one brings its summary back only when that is out of the visible part.
+  const revealOpened = det => { const s = det.querySelector(':scope > summary'); reveal(s, det, det); };
+  const showSummary = det => { const s = det.querySelector(':scope > summary'); reveal(s, s, s, true); };
   // Brings a card's opened excerpt into view with the card's button just above it
   function revealCode(btn) {
     const ex = drawer.querySelector('#ex-' + btn.dataset.k);
@@ -432,6 +450,7 @@
   const roomOf = ex => { const r = ex.getBoundingClientRect(), d = drawer.getBoundingClientRect(); return Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top); };
   document.addEventListener('keydown', ev => {
     if (ev.code !== 'KeyE' || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.repeat || typing(ev.target) || !current) return;
+    land();
     // On a test row, or inside its excerpt, Alt+E presses that row's button, opening the row first when it is closed
     const row = ev.target.closest && ev.target.closest('details.site');
     if (row && row.closest('details.tested') && D.sites[row.dataset.s].whole) {
@@ -476,7 +495,8 @@
     KeyN: () => { const b = drawer.querySelector('.dn .nx'); if (b) b.click(); return !!b; },
   };
   // The toggle event fires later, so fill the list here and an Alt+Down right after finds it
-  const setRel = (d, open) => { d.open = open; if (open) fillRel(d); };
+  const setRel = (d, open) => { const was = d.open; d.open = open; if (open) { fillRel(d); if (!was) revealOpened(d); } };
+  const openSite = site => { site.open = true; fillSite(site); revealOpened(site); };
   const fillRel = d => FILL[d.classList.contains('tested') ? 'tested' : 'callers'](d);
   const ALT_SHIFT_KEYS = {ArrowDown: 1, ArrowUp: 1};
   // Page order: each card's title, its "Called from" summary, then its callers while the list is open, then its "Tested by" summary and its tests
@@ -516,14 +536,15 @@
         const list = site.closest('details.rel');
         list.open = false;
         list.querySelector(':scope > summary').focus({preventScroll: true});
-      } else site.open = right;
+      } else if (right && !site.open) openSite(site);
+      else site.open = right;
     } else if (t.matches('details.rel > summary')) {
       ev.preventDefault();
       const list = t.parentElement, wasOpen = list.open;
       setRel(list, right);
       // Right on an open list opens the first caller and moves there
       const first = right && wasOpen && list.querySelector(':scope > .sites > details.site > summary');
-      if (first) { first.parentElement.open = true; walked = first.closest('.looks > li'); first.focus({preventScroll: true}); first.scrollIntoView({block: 'nearest'}); }
+      if (first) { openSite(first.parentElement); walked = first.closest('.looks > li'); first.focus({preventScroll: true}); }
     } else if (t.matches('.looks > li > h4')) {
       const b = t.parentElement.querySelector('.show');
       if (!b) return;
@@ -531,7 +552,11 @@
       if ((b.getAttribute('aria-expanded') === 'true') !== right) toggleCode(b);
     }
   });
+  // The toggle event comes after the code that opened a section, so only a click on its summary is left to the listener below. Script that opens one reveals it itself, and a drawer that renders opens none.
+  let clicked = null;
   document.addEventListener('click', ev => {
+    const sum = ev.target.closest('details.rel > summary, details.site > summary');
+    if (sum) clicked = sum.parentElement;
     const node = ev.target.closest('.node');
     if (node) { opener = node; go(node.dataset.id); return; }
     const to = ev.target.closest('[data-go]');
@@ -548,9 +573,14 @@
   });
   document.addEventListener('toggle', ev => {
     const det = ev.target;
-    if (!det.open || !det.matches) return;
+    if (!det.matches || !det.matches('details.rel, details.site')) return;
+    const byClick = clicked === det;
+    clicked = null;
+    // A click closes with the pointer already on the summary, so only a key brings it back into view
+    if (!det.open) { if (!byClick && drawer.contains(det)) showSummary(det); return; }
     if (det.matches('details.rel')) fillRel(det);
-    else if (det.matches('details.site')) fillSite(det);
+    else fillSite(det);
+    if (byClick) revealOpened(det);
   }, true);
   // Esc collapses a whole file back to the card's lines, the held card's first, else the one expanded last, and closes the drawer when no whole file shows
   document.addEventListener('keydown', ev => {
