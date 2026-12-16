@@ -26,6 +26,7 @@ import layers                 # noqa: E402
 import merge                  # noqa: E402
 import pr_focus               # noqa: E402
 import sources                # noqa: E402
+import tested_by              # noqa: E402
 import source                 # noqa: E402
 import content as ct          # noqa: E402
 import dispatch               # noqa: E402
@@ -1019,12 +1020,13 @@ class WholeFileExpander(unittest.TestCase):
     def test_the_button_is_a_labelled_toggle_of_the_excerpt_box(self):
         for part in ('class="xbtn"', 'aria-expanded="${full}"', 'aria-controls="ex-${k}"', 'data-x="${k}"'):
             self.assertIn(part, self.js)
-        self.assertIn("Show the whole file (${count} lines)", self.js)
+        self.assertIn("Show the whole ${what} (${count} lines)", self.js)
+        self.assertIn("what = 'file'", self.fn_src("expander"))
         self.assertIn("Show lines ${a} to ${b} only", self.js)
 
     def test_the_button_script_is_in_the_built_page(self):
         self.assertIn("xbtn", self.html)
-        self.assertIn("Show the whole file (", self.html)
+        self.assertIn("Show the whole ${what} (", self.html)
 
     def test_expand_and_collapse_icons_exist_and_are_used(self):
         self.assertIn('"expand":', json.dumps(build.ICON))
@@ -1041,7 +1043,7 @@ class WholeFileExpander(unittest.TestCase):
         self.assertEqual(len(re.findall(r"codeHTML\(f\.text", self.js)), 1)
         self.assertIn("codeHTML(f.text", self.fn("fillCode"))
         self.assertNotRegex(self.js.replace(self.fn("fillCode"), ""), r"f\.text|\.files\[[^\]]*\]\.text")
-        self.assertIn("fillCode(ex, l, full, true)", self.fn("toggleWhole"))
+        self.assertIn("fillCode(ex, full, true)", self.fn("toggleWhole"))
 
     def test_drawing_an_excerpt_or_the_whole_file_announces_it_to_the_line_notes(self):
         self.assertRegex(self.fn("fillCode"), r"excerptReady\(ex\)")
@@ -1063,7 +1065,7 @@ class WholeFileExpander(unittest.TestCase):
 
     def test_the_button_announces_alt_e_and_shows_it_as_a_hint(self):
         self.assertIn('aria-keyshortcuts="Alt+E"', self.fn_src("expander"))
-        self.assertNotIn("title=", self.fn_src("expander"))
+        self.assertIn('title="Alt+E"', self.fn_src("expander"))
         self.assertIn('<kbd aria-hidden="true">Alt+E</kbd>', self.js)
         self.assertRegex(self.css, r"(?m)^\.xbtn kbd\{")
         self.assertRegex(self.css, r"@media \(max-width:900px\),\(pointer:coarse\)\{\.xbtn kbd\{display:none\}\}")
@@ -1120,7 +1122,7 @@ class WholeFileExpander(unittest.TestCase):
 
     def test_alt_e_prefers_the_focused_excerpt_then_the_held_cards_then_the_one_with_most_room(self):
         h = self.keydown()
-        self.assertIn("const own = held && held.querySelector('.ex:not([hidden])');", h)
+        self.assertIn("const own = held && held.querySelector(':scope > .ex:not([hidden])');", h)
         order = "const ex = mine && rowOf(mine) ? mine : own && rowOf(own) ? own : cards.map(e => [roomOf(e), e])"
         self.assertIn(order, h)
         self.assertLess(h.index("const own ="), h.index(order))
@@ -1173,14 +1175,14 @@ class WholeFileExpander(unittest.TestCase):
 
     def test_expanding_the_whole_file_reveals_the_cards_lines_from_start_to_end(self):
         t = self.toggle_whole()
-        self.assertIn('const first = ex.querySelector(`.ln[data-l="${l.code.start}"]`);', t)
-        self.assertIn('reveal(first, first, ex.querySelector(`.ln[data-l="${l.code.end}"]`));', t)
-        self.assertLess(t.index("fillCode(ex, l, full, true)"), t.index("reveal(first, first,"))
+        self.assertIn('const first = ex.querySelector(`.ln[data-l="${c.start}"]`);', t)
+        self.assertIn('reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));', t)
+        self.assertLess(t.index("fillCode(ex, full, true)"), t.index("reveal(first, first,"))
 
     def test_expanding_the_whole_file_records_where_the_card_sat_and_the_expansion_order(self):
         t = self.toggle_whole()
         self.assertIn("const sat = card.getBoundingClientRect().top - drawer.getBoundingClientRect().top;", t)
-        self.assertLess(t.index("const sat ="), t.index("fillCode(ex, l, full, true)"))
+        self.assertLess(t.index("const sat ="), t.index("fillCode(ex, full, true)"))
         self.assertIn("ex.dataset.sat = sat; ex.dataset.expansion = ++expansions;", t)
         self.assertIn("let expansions = 0;", self.js)
 
@@ -1189,7 +1191,7 @@ class WholeFileExpander(unittest.TestCase):
         back = "if (ex.dataset.sat) drawer.scrollTo({top: Math.max(0, drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat), behavior: motion()});"
         self.assertIn(back, t)
         self.assertLess(t.index(back), t.index("delete ex.dataset.sat;"))
-        self.assertLess(t.index("fillCode(ex, l, full, true)"), t.index(back))
+        self.assertLess(t.index("fillCode(ex, full, true)"), t.index(back))
 
     def test_collapsing_the_whole_file_returns_focus_to_the_expander_button_without_scrolling(self):
         self.assertIn("rowOf(ex).querySelector('.xbtn').focus({preventScroll: true});", self.toggle_whole())
@@ -1332,7 +1334,7 @@ class WholeFileExpander(unittest.TestCase):
     def test_an_opened_caller_with_calls_ends_after_its_github_link(self):
         body = self.fn("fillSite")
         self.assertIn("const next = s.calls.length || s.level ? ''", body)
-        self.assertRegex(body, r"on GitHub</a></p>\$\{next\}`;")
+        self.assertRegex(body, r"on GitHub</a></p>\$\{w && w\.gh .*?</p>` : ''\}\$\{next\}`;")
 
     def test_an_opened_caller_without_calls_says_where_the_call_starts_or_that_no_caller_was_found(self):
         body = self.fn("fillSite")
@@ -4799,6 +4801,242 @@ class TestedByPayload(unittest.TestCase):
     def test_the_map_explanation_says_what_tested_by_lists_and_that_it_is_found_by_name(self):
         self.assertIn("\"Tested by\" lists the tests that name the function", build.MAP_HOW)
         self.assertIn("found by name", build.MAP_HOW)
+
+
+class WholeTestFixture(unittest.TestCase):
+    """The layered fixture with an OrderServiceTest of the shape each test needs, and the page data built from it."""
+    SERVICE, UNIT, FOLDER = TestedByPayload.SERVICE, TestedByPayload.UNIT, "src/test/java/com/acme/shop/service/"
+    API, API_TEXT, CONTROLLER = TestedByPayload.API, TestedByPayload.API_TEXT, TestedByPayload.CONTROLLER
+    write, look = TestedByPayload.write, staticmethod(TestedByPayload.look)
+
+    @staticmethod
+    def junit_class(name, *methods):
+        """A JUnit class: each method is (name, lines of its body), written under @Test, the first at line 6 of the file."""
+        body = "\n".join(f"    @Test\n    void {m}() {{\n" + "".join(f"        {line}\n" for line in lines) + "    }\n" for m, lines in methods)
+        return f"package com.acme.shop.service;\n\npublic class {name} {{\n    OrderService orderService;\n\n{body}}}\n"
+
+    CALL = 'orderService.cancelOrder("1");'
+
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        shutil.copytree(os.path.join(FIXTURES, "layered-java"), self.root.name, dirs_exist_ok=True)
+        self.write(self.API, self.API_TEXT)
+        # five lines before the call, so the call window (three before) starts below the annotation and the whole test shows more
+        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("cancelsAnOrder", [f"int v{i} = {i};" for i in range(5)] + [self.CALL, "int after = 1;"])))
+
+    def page(self, mutate=None, marks=None):
+        with open(os.path.join(self.root.name, "content.json")) as fh:
+            c = json.load(fh)
+        if mutate:
+            mutate(c)
+        src = DirSource(self.root.name)
+        f = facts.compute(src)
+        for path, m in (marks or {}).items():
+            next(x for x in f["files"] if x["path"] == path)["marks"] = m
+        return build.Page(c, f, src, self.root.name)
+
+    def data(self, mutate=None, marks=None):
+        return self.page(mutate, marks).payload()
+
+    def methods_of(self, d, path):
+        return {k: m for k, m in d["methods"].items() if k.startswith(path + ":")}
+
+
+class WholeTestData(WholeTestFixture):
+    """What the payload carries for the "Show the whole test" button."""
+
+    def test_a_test_site_names_its_method_and_the_method_is_the_head_lines_from_the_annotation_to_the_closing_brace(self):
+        d = self.data()
+        [[sid, _, _]] = d["nodes"]["service"]["look"][0]["tests"]["items"]
+        key = d["sites"][sid]["whole"]
+        self.assertEqual(key, f"{self.UNIT}:7")
+        m = d["methods"][key]
+        lines = DirSource(self.root.name).lines(self.UNIT)
+        self.assertEqual((m["start"], m["n"]), (6, 10))
+        self.assertEqual(m["text"], "\n".join(lines[5:15]))
+        self.assertTrue(m["text"].startswith("    @Test\n    void cancelsAnOrder()"))
+        self.assertTrue(m["text"].endswith("    }"))
+
+    def test_a_method_shown_by_a_test_with_two_call_lines_is_embedded_once(self):
+        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("cancelsTwice", [self.CALL, "int a = 1;", self.CALL])))
+        d = self.data()
+        [[sid, _, _]] = d["nodes"]["service"]["look"][0]["tests"]["items"]
+        self.assertEqual(len(d["sites"][sid]["lines"]), 2)
+        self.assertEqual(list(self.methods_of(d, self.UNIT)), [f"{self.UNIT}:7"])
+
+    def test_a_method_shown_by_two_cards_is_embedded_once_and_both_cards_point_at_the_same_site(self):
+        def twice(c):
+            node = next(n for n in c["nodes"] if n["id"] == "service")
+            node["looks"].append(dict(node["looks"][0], title="Cancel order again"))
+        d = self.data(twice)
+        a, b = (l["tests"]["items"][0][0] for l in d["nodes"]["service"]["look"])
+        self.assertEqual(a, b)
+        self.assertEqual(list(self.methods_of(d, self.UNIT)), [f"{self.UNIT}:7"])
+        self.assertEqual(len(re.findall(re.escape(f'"{self.UNIT}:7": {{'), json.dumps(d))), 1)
+
+    def test_two_methods_of_one_class_are_two_entries_keyed_by_their_function_line(self):
+        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("first", [self.CALL]), ("second", [self.CALL])))
+        d = self.data()
+        self.assertEqual(sorted(self.methods_of(d, self.UNIT)), sorted([f"{self.UNIT}:7", f"{self.UNIT}:12"]))
+        self.assertEqual(sorted(s["whole"] for s in d["sites"].values() if s.get("kind") == "test"), sorted([f"{self.UNIT}:12", f"{self.UNIT}:7"]))
+
+    def test_a_caller_site_and_a_controller_file_site_have_no_method(self):
+        d = self.data()
+        self.assertEqual([s.get("whole") for k, s in d["sites"].items() if s.get("kind") != "test"], [None])
+        def block(c):
+            self.look(c, "controller")["code"] = {"block": "public Order delete"}
+        d = self.data(block)
+        file_sites = [s for s in d["sites"].values() if s.get("kind") == "file"]
+        self.assertTrue(file_sites)
+        self.assertEqual([s["whole"] for s in file_sites], [None] * len(file_sites))
+
+    def test_the_marks_of_the_change_inside_the_method_are_kept_and_those_outside_are_not(self):
+        marks = {"new": False, "added": [[2, 3], [13, 13], [30, 40]], "removed": [[1, 2], [12, 1], [40, 1]]}
+        d = self.data(marks={self.UNIT: marks})
+        m = d["methods"][f"{self.UNIT}:7"]
+        self.assertEqual((m["chg"], m["rm"]), ([[13, 13]], [[12, 1]]))
+        self.assertNotIn("new", m)
+
+    def test_a_test_file_the_change_adds_marks_its_method_as_new(self):
+        self.assertTrue(self.data()["methods"][f"{self.UNIT}:7"]["new"])
+
+    def test_a_method_that_fits_the_cap_has_neither_the_github_link_nor_the_count_of_the_rest(self):
+        m = self.data()["methods"][f"{self.UNIT}:7"]
+        self.assertNotIn("gh", m)
+        self.assertNotIn("rest", m)
+
+    def test_a_method_cut_at_the_cap_has_a_github_link_to_the_lines_past_the_cut_and_their_count(self):
+        body = [self.CALL] + [f"int v{i} = {i};" for i in range(150)]
+        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("long", body)))
+        m = self.data()["methods"][f"{self.UNIT}:7"]
+        shown = len(m["text"].splitlines())
+        self.assertEqual((shown, m["n"], m["rest"]), (tested_by.MAX_WHOLE, 4 + 150, 4 + 150 - tested_by.MAX_WHOLE))
+        self.assertTrue(m["gh"].endswith(f"{self.UNIT}#L{6 + shown}-L{6 + m['n'] - 1}"))
+
+    def test_only_the_capped_method_of_two_carries_the_cut_fields(self):
+        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("short", [self.CALL]), ("long", [self.CALL] + [f"int v{i} = {i};" for i in range(150)])))
+        ms = self.data()["methods"]
+        self.assertEqual({k.rsplit(":", 1)[1]: "gh" in m for k, m in ms.items()}, {"7": False, "12": True})
+
+
+class WholeTestPage(WholeTestFixture):
+    """The "Show the whole test" button, run by page.js in node (map_keys_harness.js) on the payload of the fixture."""
+    BOXES = [dict(id=i, x=100 * k, y=0, w=80, h=40) for k, i in enumerate(["service", "controller", "repository", "model"])]
+    READS = {"btn": ".tested .xbtn", "label": ".tested .xbtn span", "rows": ".tested .ex .cl", "hit": ".tested .ex .ln.hit", "ex": ".tested .ex",
+             "rest": ".tested .gh.rest", "callerBtn": ".callers .xbtn", "card": ".looks > li > .ex"}
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(os.path.dirname(HERE), "assets", "page.js")) as fh:
+            cls.js = fh.read()
+
+    def run_page(self, steps, mutate=None):
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        scenario = dict(boxes=self.BOXES, payload=self.data(mutate), steps=steps, reads=self.READS)
+        r = subprocess.run(["node", os.path.join(HERE, "map_keys_harness.js")], input=json.dumps({"js": self.js, "scenario": scenario}),
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    ROW = "details.tested details.site"
+    OPEN = [{"open": "service"}, {"openDetails": "details.tested"}, {"openDetails": ROW}]
+    ALT_E = {"key": dict(code="KeyE", alt=True)}
+
+    @staticmethod
+    def texts(snap, name):
+        return [e["text"] for e in snap["reads"][name]]
+
+    def test_the_button_reads_show_the_whole_test_with_the_length_of_the_method(self):
+        s = self.run_page(self.OPEN)[-1]
+        self.assertEqual(self.texts(s, "label"), ["Show the whole test (10 lines)"])
+        self.assertEqual([b["expanded"] for b in s["reads"]["btn"]], ["false"])
+        self.assertEqual([e["title"] for e in s["reads"]["btn"]], ["Alt+E"])
+
+    def test_the_call_window_shows_only_the_lines_around_the_call_and_the_rest_link_stays_hidden_until_a_cut_method_expands(self):
+        s = self.run_page(self.OPEN)[-1]
+        shown = " ".join(self.texts(s, "rows"))
+        self.assertNotIn("@Test", shown)
+        self.assertIn("cancelOrder", shown)
+        self.assertEqual(s["reads"]["rest"], [])
+
+    def test_expanding_swaps_in_the_whole_method_with_the_call_line_still_tinted(self):
+        before, after = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}])[-2:]
+        self.assertEqual([r["dl"] for r in before["reads"]["hit"]], ["13"])
+        self.assertEqual(len(before["reads"]["rows"]), 6)
+        self.assertEqual(len(after["reads"]["rows"]), 10)
+        self.assertEqual([r["dl"] for r in after["reads"]["hit"]], ["13"])
+        self.assertIn("cancelOrder", self.texts(after, "hit")[0])
+        self.assertIn("@Test", self.texts(after, "rows")[0])
+        self.assertTrue(self.texts(after, "rows")[-1].strip().endswith("}"))
+        self.assertEqual(self.texts(after, "label"), ["Show lines 10 to 15 only"])
+        self.assertEqual([b["expanded"] for b in after["reads"]["btn"]], ["true"])
+        self.assertIn("full", after["reads"]["ex"][0]["cls"])
+
+    def test_collapsing_swaps_the_call_window_back_and_the_button_back(self):
+        first = self.run_page(self.OPEN)[-1]
+        back = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}, {"click": ".tested .xbtn"}])[-1]
+        self.assertEqual(self.texts(back, "rows"), self.texts(first, "rows"))
+        self.assertEqual(self.texts(back, "label"), ["Show the whole test (10 lines)"])
+        self.assertNotIn("full", back["reads"]["ex"][0]["cls"])
+        self.assertEqual([r["dl"] for r in back["reads"]["hit"]], ["13"])
+
+    def test_alt_e_on_a_closed_test_row_opens_it_and_shows_the_whole_test(self):
+        steps = [{"open": "service"}, {"openDetails": "details.tested"}, {"focusSel": f"{self.ROW} > summary"}, self.ALT_E]
+        s = self.run_page(steps)[-1]
+        self.assertTrue(s["prevented"])
+        self.assertEqual(self.texts(s, "label"), ["Show lines 10 to 15 only"])
+        self.assertEqual(len(s["reads"]["rows"]), 10)
+
+    def test_alt_e_on_an_open_test_row_presses_its_button_and_a_second_press_collapses_it(self):
+        steps = self.OPEN + [{"focusSel": f"{self.ROW} > summary"}, self.ALT_E, self.ALT_E]
+        on, off = self.run_page(steps)[-2:]
+        self.assertEqual((len(on["reads"]["rows"]), self.texts(on, "label")), (10, ["Show lines 10 to 15 only"]))
+        self.assertEqual((len(off["reads"]["rows"]), self.texts(off, "label")), (6, ["Show the whole test (10 lines)"]))
+
+    def test_alt_e_inside_the_excerpt_of_a_test_row_presses_that_rows_button(self):
+        steps = self.OPEN + [{"focusSel": ".tested .ex .gl"}, self.ALT_E]
+        s = self.run_page(steps)[-1]
+        self.assertTrue(s["prevented"])
+        self.assertEqual(len(s["reads"]["rows"]), 10)
+
+    def test_alt_e_with_a_modifier_beyond_alt_leaves_the_test_row_alone(self):
+        steps = self.OPEN + [{"focusSel": f"{self.ROW} > summary"}, {"key": dict(code="KeyE", alt=True, shift=True)}]
+        s = self.run_page(steps)[-1]
+        self.assertFalse(s["prevented"])
+        self.assertEqual(len(s["reads"]["rows"]), 6)
+
+    def test_alt_e_on_a_called_from_row_does_not_touch_the_tests_and_acts_as_it_did_on_the_card(self):
+        steps = [{"open": "service"}, {"openDetails": "details.callers"}, {"openDetails": "details.callers details.site"},
+                 {"focusSel": "details.callers details.site > summary"}, self.ALT_E]
+        s = self.run_page(steps)[-1]
+        self.assertEqual((s["reads"]["btn"], s["reads"]["callerBtn"]), ([], []))
+        # the card the row sits in is the held one: one press shows its lines and swaps its excerpt to the whole file, as before
+        self.assertTrue(s["prevented"])
+        self.assertEqual(s["shown"], ["ex-0"])
+        self.assertIn("full", s["reads"]["card"][0]["cls"])
+
+    def test_escape_collapses_an_expanded_test_first_and_the_next_one_closes_the_drawer(self):
+        esc = {"key": dict(code="Escape", key="Escape")}
+        after_expand, first, second = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}, esc, esc])[-3:]
+        self.assertEqual(len(after_expand["reads"]["rows"]), 10)
+        self.assertEqual((first["prevented"], first["drawerOpen"], len(first["reads"]["rows"])), (True, True, 6))
+        self.assertEqual(self.texts(first, "label"), ["Show the whole test (10 lines)"])
+        self.assertFalse(second["drawerOpen"])
+
+    def test_escape_inside_an_expanded_test_collapses_that_test_and_not_another_expanded_card(self):
+        steps = self.OPEN + [{"click": ".tested .xbtn"}, {"focusSel": ".tested .ex .gl"}, {"key": dict(code="Escape", key="Escape")}]
+        s = self.run_page(steps)[-1]
+        self.assertEqual(self.texts(s, "label"), ["Show the whole test (10 lines)"])
+        self.assertTrue(s["drawerOpen"])
+
+    def test_a_cut_method_shows_the_link_to_its_remaining_lines_only_while_expanded(self):
+        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("long", [self.CALL] + [f"int v{i} = {i};" for i in range(150)])))
+        closed, opened, back = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}, {"click": ".tested .xbtn"}])[-3:]
+        # the third step before the end is the closed one, so read the three snapshots in order
+        self.assertEqual([[e["hidden"] for e in x["reads"]["rest"]] for x in (closed, opened, back)], [[True], [False], [True]])
+        self.assertEqual(len(opened["reads"]["rows"]), tested_by.MAX_WHOLE)
 
 
 class TestedByPageScript(unittest.TestCase):

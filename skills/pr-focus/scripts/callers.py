@@ -79,11 +79,16 @@ class Callers:
     def body_end(self, path, start):
         return lang.syntax(path).body_end(self.lines(path), start)
 
-    def excerpt(self, path, fun_line, call_lines):
+    def annotated_start(self, path, fun_line):
+        """The first line of a function's annotations, or the function's own line when it has none."""
         L = self.lines(path)
         s = fun_line
         while s > 1 and L[s - 2].strip().startswith("@"):
             s -= 1
+        return s
+
+    def excerpt(self, path, fun_line, call_lines):
+        s = self.annotated_start(path, fun_line)
         e = self.body_end(path, fun_line)
         if e - s + 1 > WHOLE_BLOCK:
             s, e = max(s, min(call_lines) - 12), min(e, max(call_lines) + 10)

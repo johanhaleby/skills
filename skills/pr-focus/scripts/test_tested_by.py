@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from callers import Callers      # noqa: E402
-from tested_by import MAX_CONTROLLER, MAX_DIRECT, MAX_THROUGH, TestedBy   # noqa: E402
+from tested_by import MAX_CONTROLLER, MAX_DIRECT, MAX_THROUGH, MAX_WHOLE, TestedBy   # noqa: E402
 from test_pr_focus import written  # noqa: E402
 
 SVC = "src/main/java/com/acme/OrderService.java"
@@ -308,6 +308,69 @@ class WhatAShownSiteHolds(Scan):
     def test_the_entry_flag_is_set_on_an_entry_point_with_no_test_and_not_on_a_plain_function(self):
         self.assertTrue(self.scan(dict(MAIN), CTL, "post")["entry"])
         self.assertFalse(self.scan(dict(MAIN), SVC, "charge")["entry"])
+
+
+class WholeMethod(Scan):
+    """The `method` of a test site, the range "Show the whole test" draws: from its first annotation to its closing brace."""
+
+    def site(self, files, path=SVC, sym="charge"):
+        card = self.scan(files, path, sym)
+        return self.tested.sites[card["items"][0][0]]
+
+    def test_a_java_test_with_one_annotation_runs_from_the_annotation_to_the_closing_brace(self):
+        site = self.site({**MAIN, SVC_TEST: java_test("OrderServiceTest", ("charges", ["int a = 1;", "new OrderService().charge(1);"]))})
+        self.assertEqual(site["method"], dict(fl=5, start=4, end=8, shown=8))
+
+    def test_a_java_test_with_two_annotations_starts_at_the_first(self):
+        text = ("package com.acme;\n\npublic class OrderServiceTest {\n    @Test\n    @DisplayName(\"charges\")\n    void charges() {\n"
+                "        new OrderService().charge(1);\n    }\n}\n")
+        site = self.site({**MAIN, SVC_TEST: text})
+        self.assertEqual(site["method"], dict(fl=6, start=4, end=8, shown=8))
+
+    def test_a_blank_or_other_line_above_the_annotation_is_not_part_of_the_method(self):
+        text = ("package com.acme;\n\npublic class OrderServiceTest {\n    int x;\n\n    @Test\n    void charges() {\n"
+                "        new OrderService().charge(1);\n    }\n}\n")
+        self.assertEqual(self.site({**MAIN, SVC_TEST: text})["method"]["start"], 6)
+
+    def test_a_kotlin_test_named_in_backticks_has_its_range(self):
+        main = {"src/main/kotlin/com/acme/Billing.kt": "package com.acme\n\nclass Billing {\n    fun charge(id: Int) {\n        println(id)\n    }\n}\n"}
+        test = "package com.acme\n\nclass BillingTest {\n    @Test\n    fun `charges the order`() {\n        Billing().charge(1)\n    }\n}\n"
+        site = self.site({**main, "src/test/kotlin/com/acme/BillingTest.kt": test}, "src/main/kotlin/com/acme/Billing.kt")
+        self.assertEqual(site["method"], dict(fl=5, start=4, end=7, shown=7))
+
+    def test_a_python_test_runs_from_its_decorator_to_its_last_line(self):
+        files = {"shop/orders.py": "def cancel(order):\n    return order\n",
+                 "tests/test_orders.py": "from shop import orders\n\n\n@pytest.mark.slow\ndef test_cancel():\n    x = 1\n    orders.cancel(x)\n\n\ndef make_order():\n    pass\n"}
+        site = self.site(files, "shop/orders.py", "cancel")
+        self.assertEqual(site["method"], dict(fl=5, start=4, end=7, shown=7))
+
+    def test_a_method_shorter_than_the_call_window_ends_at_its_own_closing_brace_not_after_it(self):
+        site = self.site({**MAIN, SVC_TEST: java_test("OrderServiceTest", ("charges", ["new OrderService().charge(1);"]))})
+        self.assertEqual((site["end"], site["method"]["end"], site["method"]["shown"]), (7, 7, 7))
+
+    def test_a_method_longer_than_the_cap_is_cut_at_the_cap_and_keeps_its_real_end(self):
+        body = ["new OrderService().charge(1);"] + [f"int v{i} = {i};" for i in range(150)]
+        m = self.site({**MAIN, SVC_TEST: java_test("OrderServiceTest", ("long", body))})["method"]
+        self.assertEqual((m["start"], m["shown"] - m["start"] + 1, m["end"]), (4, MAX_WHOLE, 4 + 1 + 1 + 151))
+
+    def test_a_method_of_exactly_the_cap_is_not_cut(self):
+        body = ["new OrderService().charge(1);"] + [f"int v{i} = {i};" for i in range(MAX_WHOLE - 4)]
+        m = self.site({**MAIN, SVC_TEST: java_test("OrderServiceTest", ("exact", body))})["method"]
+        self.assertEqual((m["end"] - m["start"] + 1, m["shown"]), (MAX_WHOLE, m["end"]))
+
+    def test_the_cut_never_hides_the_call_window_of_a_call_far_down_a_long_method(self):
+        body = [f"int v{i} = {i};" for i in range(140)] + ["new OrderService().charge(1);"] + [f"int w{i} = {i};" for i in range(30)]
+        site = self.site({**MAIN, SVC_TEST: java_test("OrderServiceTest", ("far", body))})
+        m = site["method"]
+        self.assertGreater(site["end"], m["start"] + MAX_WHOLE - 1)
+        self.assertEqual(m["shown"], site["end"])
+        self.assertLess(m["shown"], m["end"])
+
+    def test_a_file_site_of_the_controller_group_has_no_method(self):
+        api = java_test("OrderControllerApiTest", ("posts", ["OrderController c = null;"]), header="import io.restassured.RestAssured;\n\n")
+        site = self.site({**MAIN, "src/test/java/com/acme/OrderControllerApiTest.java": api}, CTL, "post")
+        self.assertEqual(site["kind"], "file")
+        self.assertNotIn("method", site)
 
 
 class FilesOfCallLines(unittest.TestCase):

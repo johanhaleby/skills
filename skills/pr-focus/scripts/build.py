@@ -338,10 +338,20 @@ class Page:
         lines = self.src.lines(path)
         return dict(text="\n".join(lines), n=len(lines), **self.marks(path, 1, len(lines)))
 
+    def whole_method(self, path, m):
+        """One test method for the "Show the whole test" button: its lines from the annotation to the closing brace, cut at tested_by.MAX_WHOLE,
+        `n` the full length, `gh` the lines past the cut when there are any, and the line marks."""
+        lines = self.src.lines(path)[m["start"] - 1:m["shown"]]
+        out = dict(text="\n".join(lines), start=m["start"], n=m["end"] - m["start"] + 1, **self.marks(path, m["start"], m["shown"]))
+        if m["shown"] < m["end"]:
+            out["gh"] = excerpts.github_url(self.f["repo_url"], dict(path=path, start=m["shown"] + 1, end=m["end"]))
+            out["rest"] = m["end"] - m["shown"]
+        return out
+
     def payload(self):
         repo_url, languages = self.f["repo_url"], set()
         self.callers = self.tested = None
-        nodes, sites, whole = {}, {}, {}
+        nodes, sites, whole, methods = {}, {}, {}, {}
         site_ids = {}
         for nid in [n["id"] for n in self.order]:
             n = self.nodes[nid]
@@ -392,9 +402,15 @@ class Page:
                 site_ids[key] = f"t{i}"
             for key, s in self.tested.sites.items():
                 languages.add(lang.lang(s["path"]))
+                whole_id = None
+                if s.get("method"):
+                    # A method is embedded once however many cards and call lines show it
+                    whole_id = f'{s["path"]}:{s["method"]["fl"]}'
+                    if whole_id not in methods:
+                        methods[whole_id] = self.whole_method(s["path"], s["method"])
                 sites[site_ids[key]] = dict(kind=s["kind"], level=s["level"], path=s["path"], name=s["name"], cls=s["cls"], within=s["within"], lines=s["lines"],
                                             start=s["start"], end=s["end"], text=s["text"], gh=s["gh"], entry=None, lang=lang.lang(s["path"]), calls=[],
-                                            **self.marks(s["path"], s["start"], s["end"]))
+                                            whole=whole_id, **self.marks(s["path"], s["start"], s["end"]))
             for nd in nodes.values():
                 for l in nd["look"]:
                     if l["tests"]:
@@ -416,7 +432,7 @@ class Page:
         layer_of = {i: b["id"] for b, ids in self.bands for i in ids}
         self.languages = languages
         return dict(repo=repo_url, reading=self.c["reading"] + [n["id"] for n in self.order if n.get("skim")], icon=ICON, imp=self.imp,
-                    layerOf=layer_of, edges=edges, nodes=nodes, sites=sites, files=whole, notes=self.notes_data())
+                    layerOf=layer_of, edges=edges, nodes=nodes, sites=sites, files=whole, methods=methods, notes=self.notes_data())
 
     def cycle_edges(self):
         """The edges the change adds to a cycle that have both ends in a changed file, so the map can draw them."""

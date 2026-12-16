@@ -6,6 +6,10 @@
 // A box may also carry cards (how many cards its drawer has, default 2) and code (true gives each card a Show lines button, its excerpt already drawn).
 // Labels: node:ID, d-title, card:TITLE (a card heading in the open drawer), field (a text field outside the drawer), body.
 // The drawer also gets the Previous and Next buttons of the reading order, and a snapshot's shown lists the excerpts that show.
+// A scenario with a payload runs the page's own data instead of the synthetic one: the drawer and every list inside it are drawn by page.js
+// from the real markup, parsed into the stub's elements (parseInto). Its steps may also be {open: boxId}, {click: selector}, {openDetails: selector}
+// (opens a details element and fires its toggle event) and {focusSel: selector}, and a key step may name {targetSel: selector}. scenario.reads is
+// {name: selector}, each snapshot then lists what those selectors match as {cls, id, hidden, open, expanded, text, dl, title}.
 // Environment assumption: a key on a focused button follows the browser's own rule, Enter that nothing prevented clicks it.
 const vm = require('vm');
 
@@ -13,7 +17,7 @@ const vm = require('vm');
 // tag, #id, .class, [attr], [attr="v"], :not(compound). Anything else throws so a new selector fails loudly instead of matching nothing.
 function parseCompound(s) {
   const c = {tag: null, id: null, classes: [], attrs: [], not: []};
-  const re = /^(?:([a-zA-Z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:=(?:"([^"]*)"|([^\]]*)))?\]|:not\(((?:[^()]|\([^)]*\))*)\))/;
+  const re = /^(?:([a-zA-Z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:(\^?)=(?:"([^"]*)"|([^\]]*)))?\]|:not\(((?:[^()]|\([^)]*\))*)\))/;
   let rest = s;
   while (rest) {
     const m = re.exec(rest);
@@ -21,8 +25,8 @@ function parseCompound(s) {
     if (m[1]) c.tag = m[1].toLowerCase();
     else if (m[2]) c.id = m[2];
     else if (m[3]) c.classes.push(m[3]);
-    else if (m[4]) c.attrs.push([m[4], m[5] !== undefined ? m[5] : m[6]]);
-    else c.not.push(parseCompound(m[7]));
+    else if (m[4]) c.attrs.push([m[4], m[6] !== undefined ? m[6] : m[7], m[5]]);
+    else c.not.push(parseCompound(m[8]));
     rest = rest.slice(m[0].length);
   }
   return c;
@@ -43,6 +47,9 @@ class Fake {
     this.children = []; this.parent = null; this.listeners = {}; this.hidden = false; this.rect = {left: 0, top: 0, width: 0, height: 0};
     this.tabIndex = tag === 'button' ? 0 : -1; this.title = ''; this.type = ''; this.isContentEditable = false; this.scrollTop = 0; this.focusCalls = 0;
   }
+  get textContent() { return this._t !== undefined ? this._t : this.children.map(c => c.textContent).join(''); }
+  set textContent(v) { this._t = v; }
+  get isConnected() { return true; }
   get id() { return this.attrs.id || ''; }
   get childElementCount() { return this.children.length; }
   get parentElement() { return this.parent; }
@@ -57,6 +64,8 @@ class Fake {
   attr(n) {
     if (n.startsWith('data-')) { const k = n.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase()); return this.dataset[k] === undefined ? null : String(this.dataset[k]); }
     if (n === 'hidden') return this.hidden ? '' : null;
+    if (n === 'open') return this.open ? '' : null;
+    if (n === 'tabindex' && this.attrs[n] !== undefined) return String(this.tabIndex);
     return this.attrs[n] === undefined ? null : this.attrs[n];
   }
   setAttribute(k, v) { this.attrs[k] = String(v); }
@@ -67,7 +76,7 @@ class Fake {
   all() { return this.children.flatMap(c => [c, ...c.all()]); }
   one(c) {
     return (!c.tag || c.tag === this.tagName.toLowerCase()) && (!c.id || c.id === this.id) && c.classes.every(k => this.cls.has(k))
-      && c.attrs.every(([n, v]) => { const a = this.attr(n); return v === undefined ? a !== null : a === v; }) && !c.not.some(n => this.one(n));
+      && c.attrs.every(([n, v, op]) => { const a = this.attr(n); return v === undefined ? a !== null : op === '^' ? a !== null && a.startsWith(v) : a === v; }) && !c.not.some(n => this.one(n));
   }
   chainMatches(chain, i) {
     if (!this.one(chain[i].c)) return false;
@@ -79,7 +88,10 @@ class Fake {
   matches(sel) { return parseSelector(sel).some(ch => this.chainMatches(ch, ch.length - 1)); }
   closest(sel) { for (let e = this; e; e = e.parent) if (e.matches(sel)) return e; return null; }
   contains(o) { for (let e = o; e; e = e.parent) if (e === this) return true; return false; }
-  querySelectorAll(sel) { return this.all().filter(e => e.matches(sel)); }
+  querySelectorAll(sel) {
+    const m = /^:scope\s*>\s*(.+)$/.exec(sel.trim());
+    return m ? this.children.filter(c => c.matches(m[1])) : this.all().filter(e => e.matches(sel));
+  }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   addEventListener(t, f) { (this.listeners[t] ||= []).push(f); }
   getClientRects() { return this.hidden ? [] : [this.rect]; }
@@ -117,7 +129,7 @@ async function main() {
   const ids = scenario.boxes.map(b => b.id);
   const cardsOf = Object.fromEntries(scenario.boxes.map(b => [b.id, b.cards === undefined ? 2 : b.cards]));
   const codeOf = Object.fromEntries(scenario.boxes.map(b => [b.id, !!b.code]));
-  const data = {
+  const data = scenario.payload || {
     layerOf: Object.fromEntries(ids.map(i => [i, 0])), imp: [], edges: [], reading: ids, files: {}, sites: {}, icon: {},
     nodes: Object.fromEntries(ids.map(i => [i, {title: `Box ${i}`, n: null, layer: '', sub: '', status: 'changed', files: [], summary: '', why: '',
       look: ['first', 'second'].slice(0, cardsOf[i]).map((w, k) => ({title: `${i} ${w}`, text: '', why: '', calls: [], ...(codeOf[i] ? {code: {start: 10 + k, end: 12 + k, path: 'f', gh: '#'}} : {})}))}])),
@@ -140,7 +152,29 @@ async function main() {
   }
   const field = mk('textarea', 'field');
   // Opening a box fills the drawer from the markup page.js rendered: a heading, the cards with their Show lines buttons, and the reading order buttons
-  byId.drawer.onHtml = (d, v) => {
+  // The real markup of a drawer, as page.js drew it, becomes stub elements: tags with their attributes, nested, and text as text nodes
+  const VOID = new Set(['input', 'br', 'img', 'hr', 'meta', 'link']);
+  function parseInto(el, html) {
+    const stack = [el];
+    for (const t of html.match(/<\/?[a-zA-Z][^>]*>|[^<]+/g) || []) {
+      const top = stack[stack.length - 1];
+      if (t[0] !== '<') { if (t.trim()) { const x = new Fake('#text'); x.doc = doc; x._t = t; top.add(x); } continue; }
+      if (t[1] === '/') { stack.pop(); continue; }
+      const m = /^<([a-zA-Z][\w-]*)([^>]*?)(\/?)>$/.exec(t);
+      const e = new Fake(m[1]); e.doc = doc; top.add(e);
+      for (const a of m[2].matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) {
+        const [, n, v = ''] = a;
+        if (n === 'class') v.split(/\s+/).filter(Boolean).forEach(c => e.cls.add(c));
+        else if (n === 'hidden') e.hidden = true;
+        else if (n === 'open') e.open = true;
+        else if (n.startsWith('data-')) e.dataset[n.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = v;
+        else { e.attrs[n] = v; if (n === 'tabindex') e.tabIndex = +v; if (n === 'type') e.type = v; }
+      }
+      if (!m[3] && !VOID.has(m[1].toLowerCase())) stack.push(e);
+    }
+  }
+  if (scenario.payload) Fake.prototype.onHtml = parseInto;
+  else byId.drawer.onHtml = (d, v) => {
     const add = (parent, tag, label) => { const e = parent.add(new Fake(tag, label)); e.doc = doc; return e; };
     const dh = add(d, 'div'); dh.cls.add('dh');
     const h = add(dh, 'h2', 'd-title'); h.attrs.id = 'd-title'; h.tabIndex = -1;
@@ -204,9 +238,19 @@ async function main() {
   const out = [];
   for (const step of scenario.steps) {
     let prevented = false;
+    const pick = sel => root.querySelector(sel) || (() => { throw new Error(`no element ${sel}`); })();
+    if (step.open) labelled(`node:${step.open}`).click();
+    if (step.click) pick(step.click).click();
+    if (step.openDetails) { const d = pick(step.openDetails); d.open = true; (doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
+    if (step.focusSel) pick(step.focusSel).focus();
     if (step.focus) labelled(step.focus).focus();
-    if (step.key) prevented = press(step.key, step.target ? labelled(step.target) : doc.activeElement);
-    out.push(snapshot(prevented));
+    if (step.key) prevented = press(step.key, step.targetSel ? pick(step.targetSel) : step.target ? labelled(step.target) : doc.activeElement);
+    const snap = snapshot(prevented);
+    snap.drawerOpen = byId.drawer.cls.has('open');
+    snap.focusSel = doc.activeElement && doc.activeElement.cls ? [...doc.activeElement.cls].join(' ') : null;
+    snap.reads = Object.fromEntries(Object.entries(scenario.reads || {}).map(([k, sel]) => [k, root.querySelectorAll(sel).map(e => ({
+      cls: [...e.cls], id: e.id, hidden: e.hidden, open: !!e.open, expanded: e.attr('aria-expanded'), text: e.textContent, dl: e.dataset.l, title: e.attrs.title || null}))]));
+    out.push(snap);
   }
   process.stdout.write(JSON.stringify(out));
 }

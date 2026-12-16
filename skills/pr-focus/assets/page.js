@@ -196,9 +196,9 @@
   // `m` holds the changed line ranges (chg) and the points where lines were removed (rm, [after line, count]) of an excerpt.
   // They are drawn from the head's lines, so a removed line is never shown and the numbers stay the head's.
   // Each line is a row with a numbered button for the line notes, so a note can open between two rows.
-  // `inside` is the line range of the excerpt a whole file is drawn around, whose rows get a gutter marker of their own.
-  function codeHTML(text, start, lang, hits = [], m = {}, inside = null) {
-    const src = (inside ? text : dedent(text)).replace(/\s+$/, '');
+  // `inside` is the line range of the excerpt a whole file is drawn around, whose rows get a gutter marker of their own. `indented` dedents a whole test, which sits inside a class.
+  function codeHTML(text, start, lang, hits = [], m = {}, inside = null, indented = false) {
+    const src = (inside && !indented ? text : dedent(text)).replace(/\s+$/, '');
     const n = src.split('\n').length;
     const chg = m.chg || [];
     let body = esc(src);
@@ -244,14 +244,17 @@
         ${s.entry ? `<span class="entry">${esc(s.entry)}</span>` : ''}
         <span class="ln">${where}</span></summary><div class="sb"></div></details>`;
   }
+  let testBoxes = 0;
   function fillSite(det) {
     const s = D.sites[det.dataset.s], sb = det.querySelector(':scope > .sb');
     if (sb.childElementCount) return;
     // A caller shows its own code and where its call starts, never its callers, so the list stays one level deep
     const next = s.calls.length || s.level ? ''
       : s.entry ? `<p class="start">The call starts here, at a ${esc(s.entry)}.</p>` : '<p class="start">No caller found in the main code.</p>';
-    sb.innerHTML = `<div class="ex" ${exAttrs(s.path, s.start, s.lang)}>${codeHTML(s.text, s.start, s.lang, s.lines, s)}</div>
-      <p class="gh">${s.new ? '<span class="newfile">New file</span>' : ''}<a href="${s.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${s.start} to ${s.end} on GitHub</a></p>${next}`;
+    const w = s.whole && D.methods[s.whole], id = `t${++testBoxes}`;
+    sb.innerHTML = `<div class="ex"${w ? ` id="ex-${id}" data-site="${det.dataset.s}"` : ''} ${exAttrs(s.path, s.start, s.lang)}>${codeHTML(s.text, s.start, s.lang, s.lines, s)}</div>
+      ${w ? `<div class="xp">${expander(id, false, w.n, s.start, s.end, 'test')}</div>` : ''}
+      <p class="gh">${s.new ? '<span class="newfile">New file</span>' : ''}<a href="${s.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${s.start} to ${s.end} on GitHub</a></p>${w && w.gh ? `<p class="gh rest" hidden><a href="${w.gh}" target="_blank" rel="noopener">${D.icon.ext}Open the other ${w.rest} ${w.rest === 1 ? 'line' : 'lines'} of the test on GitHub</a></p>` : ''}${next}`;
     excerptReady(sb.querySelector('.ex'));
   }
   function fillCallers(det) {
@@ -307,26 +310,34 @@
   }
   // The control under a code card's excerpt, and above the whole file, that swaps one for the other.
   // The row under a code card's excerpt box, outside its horizontal scroll, that swaps the excerpt and the whole file.
-  const expander = (k, full, count, a, b) => `<button type="button" class="xbtn" aria-expanded="${full}" aria-controls="ex-${k}" aria-keyshortcuts="Alt+E" data-x="${k}">${D.icon[full ? 'collapse' : 'expand']}<span>${
-    full ? `Show lines ${a} to ${b} only` : `Show the whole file (${count} lines)`}</span><kbd aria-hidden="true">Alt+E</kbd></button>`;
+  const expander = (k, full, count, a, b, what = 'file') => `<button type="button" class="xbtn" aria-expanded="${full}" aria-controls="ex-${k}" aria-keyshortcuts="Alt+E" title="Alt+E" data-x="${k}">${D.icon[full ? 'collapse' : 'expand']}<span>${
+    full ? `Show lines ${a} to ${b} only` : `Show the whole ${what} (${count} lines)`}</span><kbd aria-hidden="true">Alt+E</kbd></button>`;
   const rowOf = ex => ex.nextElementSibling && ex.nextElementSibling.matches('.xp') ? ex.nextElementSibling : null;
   // Draws a card's excerpt, or its whole file when `full`, into the card's box and tells the line notes about it.
   // The rows of the first excerpt line keep their place on screen, so the code the card is about does not jump.
-  function fillCode(ex, l, full, keep) {
-    const f = D.files[l.code.path], c = l.code, k = ex.id.slice(3);
+  // What an excerpt box draws: its own lines `c`, the whole `f` they swap with, the lines tinted as a hit, and what `f` is
+  function sourceOf(ex) {
+    if (ex.dataset.site) { const s = D.sites[ex.dataset.site]; return {c: s, f: D.methods[s.whole], hits: s.lines, what: 'test'}; }
+    const c = D.nodes[current].look[+ex.id.slice(3)].code;
+    return {c, f: D.files[c.path], hits: [], what: 'file'};
+  }
+  function fillCode(ex, full, keep) {
+    const {c, f, hits, what} = sourceOf(ex), k = ex.id.slice(3);
     const mark = () => ex.querySelector(`.ln[data-l="${c.start}"]`);
     const top = keep && mark() ? mark().getBoundingClientRect().top : null;
     const m = f ? (f.new ? {} : f) : c;
     if (full) {
-      ex.innerHTML = codeHTML(f.text, 1, c.lang, [], m, [c.start, c.end]);
-      ex.dataset.start = 1;
+      ex.innerHTML = codeHTML(f.text, f.start || 1, c.lang, hits, m, [c.start, c.end], what === 'test');
+      ex.dataset.start = f.start || 1;
     } else {
-      ex.innerHTML = codeHTML(c.text, c.start, c.lang, [], c);
+      ex.innerHTML = codeHTML(c.text, c.start, c.lang, hits, c);
       ex.dataset.start = c.start;
     }
     ex.classList.toggle('full', !!full);
     const row = rowOf(ex);
-    if (row) { row.innerHTML = expander(k, !!full, f.n, c.start, c.end); row.classList.toggle('is-full', !!full); row.hidden = ex.hidden; }
+    if (row) { row.innerHTML = expander(k, !!full, f.n, c.start, c.end, what); row.classList.toggle('is-full', !!full); row.hidden = ex.hidden; }
+    const rest = ex.parentElement.querySelector(':scope > .rest');
+    if (rest) rest.hidden = !full;
     ex.dataset.path = c.path; ex.dataset.lang = c.lang;
     ex.setAttribute('role', 'group'); ex.setAttribute('aria-label', `Code of ${c.path.split('/').pop()}, line numbers add a note`);
     if (top !== null && mark()) drawer.scrollTop += mark().getBoundingClientRect().top - top;
@@ -335,15 +346,17 @@
   // Expanding remembers where the card sat in the drawer and scrolls to the card's lines when too little of them shows. Collapsing scrolls the card back to where it sat.
   let expansions = 0;
   function toggleWhole(btn) {
-    const ex = drawer.querySelector('#ex-' + btn.dataset.x), l = D.nodes[current].look[+btn.dataset.x], card = ex.closest('li');
+    const ex = drawer.querySelector('#ex-' + btn.dataset.x), {c} = sourceOf(ex);
+    // A test row sits back where it was, a card's file the same
+    const card = ex.closest('details.site') || ex.closest('li');
     const full = btn.getAttribute('aria-expanded') !== 'true';
     const sat = card.getBoundingClientRect().top - drawer.getBoundingClientRect().top;
-    fillCode(ex, l, full, true);
+    fillCode(ex, full, true);
     if (full) {
       ex.dataset.sat = sat; ex.dataset.expansion = ++expansions;
-      const g = ex.querySelector(`.gl[data-l="${l.code.start}"]`); ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1); g.tabIndex = 0; g.focus({preventScroll: true});
-      const first = ex.querySelector(`.ln[data-l="${l.code.start}"]`);
-      reveal(first, first, ex.querySelector(`.ln[data-l="${l.code.end}"]`));
+      const g = ex.querySelector(`.gl[data-l="${c.start}"]`); ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1); g.tabIndex = 0; g.focus({preventScroll: true});
+      const first = ex.querySelector(`.ln[data-l="${c.start}"]`);
+      reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));
     } else {
       rowOf(ex).querySelector('.xbtn').focus({preventScroll: true});
       if (ex.dataset.sat) drawer.scrollTo({top: Math.max(0, drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat), behavior: motion()});
@@ -368,7 +381,7 @@
     const l = D.nodes[current].look[+btn.dataset.k];
     const ex = drawer.querySelector('#ex-' + btn.dataset.k);
     if (!ex.childElementCount) {
-      fillCode(ex, l, false, false);
+      fillCode(ex, false, false);
     }
     const open = btn.getAttribute('aria-expanded') !== 'true';
     ex.hidden = !open;
@@ -419,8 +432,16 @@
   const roomOf = ex => { const r = ex.getBoundingClientRect(), d = drawer.getBoundingClientRect(); return Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top); };
   document.addEventListener('keydown', ev => {
     if (ev.code !== 'KeyE' || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.repeat || typing(ev.target) || !current) return;
+    // On a test row, or inside its excerpt, Alt+E presses that row's button, opening the row first when it is closed
+    const row = ev.target.closest && ev.target.closest('details.site');
+    if (row && row.closest('details.tested') && D.sites[row.dataset.s].whole) {
+      ev.preventDefault();
+      if (!row.open) { row.open = true; fillSite(row); }
+      toggleWhole(row.querySelector('.xp .xbtn'));
+      return;
+    }
     const mine = ev.target.closest && ev.target.closest('.ex');
-    const cards = [...drawer.querySelectorAll('.ex:not([hidden])')].filter(rowOf);
+    const cards = [...drawer.querySelectorAll('.looks > li > .ex:not([hidden])')].filter(rowOf);
     // On a held card whose lines are still hidden, one press shows them and swaps to the whole file
     const held = cardHeld(), show = held && held.querySelector('.show');
     if (show && show.getAttribute('aria-expanded') !== 'true' && !mine) {
@@ -431,7 +452,7 @@
       toggleWhole(rowOf(ex).querySelector('.xbtn'));
       return;
     }
-    const own = held && held.querySelector('.ex:not([hidden])');
+    const own = held && held.querySelector(':scope > .ex:not([hidden])');
     const ex = mine && rowOf(mine) ? mine : own && rowOf(own) ? own : cards.map(e => [roomOf(e), e]).filter(([r]) => r > 0).sort((a, b) => b[0] - a[0]).map(([, e]) => e)[0];
     if (!ex) return;
     ev.preventDefault();
@@ -535,7 +556,7 @@
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape' || !current || (ev.target.closest && ev.target.closest('.nc, #tray'))) return;
     const held = cardHeld(), wide = '.ex.full:not([hidden])';
-    const ex = (held && held.querySelector(wide)) || [...drawer.querySelectorAll(wide)].sort((a, b) => b.dataset.expansion - a.dataset.expansion)[0];
+    const ex = (ev.target.closest && ev.target.closest('.ex.full')) || (held && held.querySelector(wide)) || [...drawer.querySelectorAll(wide)].sort((a, b) => b.dataset.expansion - a.dataset.expansion)[0];
     if (ex && rowOf(ex)) { ev.preventDefault(); toggleWhole(rowOf(ex).querySelector('.xbtn')); return; }
     shut();
   });

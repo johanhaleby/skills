@@ -9,6 +9,9 @@ from callers import indent, stem
 
 MAX_DIRECT, MAX_THROUGH, MAX_CONTROLLER = 6, 4, 3
 CONTEXT_BEFORE, CONTEXT_AFTER, MAX_EXCERPT = 3, 2, 12
+# The most lines of one test method the page embeds for "Show the whole test". Most tests are far shorter, and the cap keeps one
+# generated or table-driven test from adding the page size of a whole file. The lines past it stay on GitHub.
+MAX_WHOLE = 120
 TEST_MARK = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory)\b")
 # A Kotlin test is often named in backticks with spaces, which the callers scan does not read as a function
 BACKTICK_FUN = re.compile(r"^(\s*)(?:@[\w.:]+(?:\([^)]*\))?\s+)*(?:\w+\s+)*fun\s+`([^`]+)`\s*\(")
@@ -72,9 +75,12 @@ class TestedBy:
             # Only the lines around the calls, since a test is long and the page carries one excerpt for every test it lists
             s = max(s0, min(lines) - CONTEXT_BEFORE)
             e = min(e0, max(lines) + CONTEXT_AFTER, s + MAX_EXCERPT - 1)
+            # The method from its annotation to its closing brace, cut at the cap but never above the last line the excerpt shows
+            m0, m1 = self.c.annotated_start(path, fun_line), self.c.body_end(path, fun_line)
             self.cache[key] = dict(kind="test", name=name, cls=stem(path), path=path, lines=sorted(set(lines)), within=[], start=s, end=e,
                                    text="\n".join(self.c.lines(path)[s - 1:e]), entry=None, level=self.level(path), calls=[],
-                                   gh=f"{self.src.repo_url}{path}#L{s}-L{e}")
+                                   gh=f"{self.src.repo_url}{path}#L{s}-L{e}",
+                                   method=dict(fl=fun_line, start=m0, end=m1, shown=max(min(m1, m0 + MAX_WHOLE - 1), e)))
         return key
 
     def tests_calling(self, sym, def_path, def_line, receiver=None):

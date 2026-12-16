@@ -215,6 +215,8 @@ td small a,td .file a{overflow-wrap:anywhere}td small{display:block}td ul{margin
 .ln{margin-left:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .entry{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:color-mix(in oklab,var(--inw) 16%,transparent);color:var(--ink)}
 .sb>.ex{margin:4px -10px 0;border-radius:0}
+/* a test row's expander sits under the excerpt, inside the row's border, as a code card's does inside the card's */
+.sb>.xp{margin:0 -10px;border-radius:0}
 .sb>.gh{font-size:13.5px;margin:8px 0}
 .sb>.gh a{display:inline-flex;align-items:center;gap:6px}
 .sb>.gh svg{width:15px;height:15px}
