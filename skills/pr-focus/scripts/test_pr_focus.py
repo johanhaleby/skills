@@ -1020,13 +1020,13 @@ class WholeFileExpander(unittest.TestCase):
     def test_the_button_is_a_labelled_toggle_of_the_excerpt_box(self):
         for part in ('class="xbtn"', 'aria-expanded="${full}"', 'aria-controls="ex-${k}"', 'data-x="${k}"'):
             self.assertIn(part, self.js)
-        self.assertIn("Show the whole ${what} (${count} lines)", self.js)
-        self.assertIn("what = 'file'", self.fn_src("expander"))
+        self.assertIn("Show the whole file (${count} lines)", self.js)
+        self.assertNotIn("${what}", self.js)
         self.assertIn("Show lines ${a} to ${b} only", self.js)
 
     def test_the_button_script_is_in_the_built_page(self):
         self.assertIn("xbtn", self.html)
-        self.assertIn("Show the whole ${what} (", self.html)
+        self.assertIn("Show the whole file (", self.html)
 
     def test_expand_and_collapse_icons_exist_and_are_used(self):
         self.assertIn('"expand":', json.dumps(build.ICON))
@@ -1200,7 +1200,7 @@ class WholeFileExpander(unittest.TestCase):
 
     def test_escape_collapses_a_visible_whole_file_through_the_expander_button(self):
         h = self.escape_handler()
-        self.assertIn("wide = '.ex.full:not([hidden])'", h)
+        self.assertIn("wide = '.ex.full:not([hidden]):has(+ .xp)'", h)
         self.assertIn("if (ex && rowOf(ex)) { ev.preventDefault(); toggleWhole(rowOf(ex).querySelector('.xbtn')); return; }", h)
 
     def test_escape_collapses_the_held_cards_whole_file_before_the_latest_expansion(self):
@@ -4924,9 +4924,9 @@ class WholeTestData(WholeTestFixture):
 
 
 class WholeTestPage(WholeTestFixture):
-    """The "Show the whole test" button, run by page.js in node (map_keys_harness.js) on the payload of the fixture."""
+    """A test row opens on its whole method, run by page.js in node (map_keys_harness.js) on the payload of the fixture."""
     BOXES = [dict(id=i, x=100 * k, y=0, w=80, h=40) for k, i in enumerate(["service", "controller", "repository", "model"])]
-    READS = {"btn": ".tested .xbtn", "label": ".tested .xbtn span", "rows": ".tested .ex .cl", "hit": ".tested .ex .ln.hit", "ex": ".tested .ex",
+    READS = {"btn": ".tested .xbtn", "xp": ".tested .xp", "rows": ".tested .ex .cl", "hit": ".tested .ex .ln.hit", "ex": ".tested .ex",
              "rest": ".tested .gh.rest", "callerBtn": ".callers .xbtn", "card": ".looks > li > .ex", "sections": "details.rel", "sites": "details.site"}
 
     @classmethod
@@ -4934,10 +4934,13 @@ class WholeTestPage(WholeTestFixture):
         with open(os.path.join(os.path.dirname(HERE), "assets", "page.js")) as fh:
             cls.js = fh.read()
 
-    def run_page(self, steps, mutate=None, smooth=False):
+    def run_page(self, steps, mutate=None, smooth=False, edit=None):
         if not shutil.which("node"):
             self.skipTest("node is not installed")
-        scenario = dict(boxes=self.BOXES, payload=self.data(mutate), steps=steps, reads=self.READS, reducedMotion=not smooth)
+        payload = self.data(mutate)
+        if edit:
+            edit(payload)
+        scenario = dict(boxes=self.BOXES, payload=payload, steps=steps, reads=self.READS, reducedMotion=not smooth)
         r = subprocess.run(["node", os.path.join(HERE, "map_keys_harness.js")], input=json.dumps({"js": self.js, "scenario": scenario}),
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -4951,64 +4954,13 @@ class WholeTestPage(WholeTestFixture):
     def texts(snap, name):
         return [e["text"] for e in snap["reads"][name]]
 
-    def test_the_button_reads_show_the_whole_test_with_the_length_of_the_method(self):
-        s = self.run_page(self.OPEN)[-1]
-        self.assertEqual(self.texts(s, "label"), ["Show the whole test (10 lines)"])
-        self.assertEqual([b["expanded"] for b in s["reads"]["btn"]], ["false"])
-        self.assertEqual([e["title"] for e in s["reads"]["btn"]], ["Alt+E"])
 
-    def test_the_call_window_shows_only_the_lines_around_the_call_and_the_rest_link_stays_hidden_until_a_cut_method_expands(self):
-        s = self.run_page(self.OPEN)[-1]
-        shown = " ".join(self.texts(s, "rows"))
-        self.assertNotIn("@Test", shown)
-        self.assertIn("cancelOrder", shown)
-        self.assertEqual(s["reads"]["rest"], [])
 
-    def test_expanding_swaps_in_the_whole_method_with_the_call_line_still_tinted(self):
-        before, after = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}])[-2:]
-        self.assertEqual([r["dl"] for r in before["reads"]["hit"]], ["13"])
-        self.assertEqual(len(before["reads"]["rows"]), 6)
-        self.assertEqual(len(after["reads"]["rows"]), 10)
-        self.assertEqual([r["dl"] for r in after["reads"]["hit"]], ["13"])
-        self.assertIn("cancelOrder", self.texts(after, "hit")[0])
-        self.assertIn("@Test", self.texts(after, "rows")[0])
-        self.assertTrue(self.texts(after, "rows")[-1].strip().endswith("}"))
-        self.assertEqual(self.texts(after, "label"), ["Show lines 10 to 15 only"])
-        self.assertEqual([b["expanded"] for b in after["reads"]["btn"]], ["true"])
-        self.assertIn("full", after["reads"]["ex"][0]["cls"])
 
-    def test_collapsing_swaps_the_call_window_back_and_the_button_back(self):
-        first = self.run_page(self.OPEN)[-1]
-        back = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}, {"click": ".tested .xbtn"}])[-1]
-        self.assertEqual(self.texts(back, "rows"), self.texts(first, "rows"))
-        self.assertEqual(self.texts(back, "label"), ["Show the whole test (10 lines)"])
-        self.assertNotIn("full", back["reads"]["ex"][0]["cls"])
-        self.assertEqual([r["dl"] for r in back["reads"]["hit"]], ["13"])
 
-    def test_alt_e_on_a_closed_test_row_opens_it_and_shows_the_whole_test(self):
-        steps = [{"open": "service"}, {"openDetails": "details.tested"}, {"focusSel": f"{self.ROW} > summary"}, self.ALT_E]
-        s = self.run_page(steps)[-1]
-        self.assertTrue(s["prevented"])
-        self.assertEqual(self.texts(s, "label"), ["Show lines 10 to 15 only"])
-        self.assertEqual(len(s["reads"]["rows"]), 10)
 
-    def test_alt_e_on_an_open_test_row_presses_its_button_and_a_second_press_collapses_it(self):
-        steps = self.OPEN + [{"focusSel": f"{self.ROW} > summary"}, self.ALT_E, self.ALT_E]
-        on, off = self.run_page(steps)[-2:]
-        self.assertEqual((len(on["reads"]["rows"]), self.texts(on, "label")), (10, ["Show lines 10 to 15 only"]))
-        self.assertEqual((len(off["reads"]["rows"]), self.texts(off, "label")), (6, ["Show the whole test (10 lines)"]))
 
-    def test_alt_e_inside_the_excerpt_of_a_test_row_presses_that_rows_button(self):
-        steps = self.OPEN + [{"focusSel": ".tested .ex .gl"}, self.ALT_E]
-        s = self.run_page(steps)[-1]
-        self.assertTrue(s["prevented"])
-        self.assertEqual(len(s["reads"]["rows"]), 10)
 
-    def test_alt_e_with_a_modifier_beyond_alt_leaves_the_test_row_alone(self):
-        steps = self.OPEN + [{"focusSel": f"{self.ROW} > summary"}, {"key": dict(code="KeyE", alt=True, shift=True)}]
-        s = self.run_page(steps)[-1]
-        self.assertFalse(s["prevented"])
-        self.assertEqual(len(s["reads"]["rows"]), 6)
 
     def test_alt_e_on_a_called_from_row_does_not_touch_the_tests_and_acts_as_it_did_on_the_card(self):
         steps = [{"open": "service"}, {"openDetails": "details.callers"}, {"openDetails": "details.callers details.site"},
@@ -5020,31 +4972,14 @@ class WholeTestPage(WholeTestFixture):
         self.assertEqual(s["shown"], ["ex-0"])
         self.assertIn("full", s["reads"]["card"][0]["cls"])
 
-    def test_escape_collapses_an_expanded_test_first_and_the_next_one_closes_the_drawer(self):
-        esc = {"key": dict(code="Escape", key="Escape")}
-        after_expand, first, second = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}, esc, esc])[-3:]
-        self.assertEqual(len(after_expand["reads"]["rows"]), 10)
-        self.assertEqual((first["prevented"], first["drawerOpen"], len(first["reads"]["rows"])), (True, True, 6))
-        self.assertEqual(self.texts(first, "label"), ["Show the whole test (10 lines)"])
-        self.assertFalse(second["drawerOpen"])
 
-    def test_escape_inside_an_expanded_test_collapses_that_test_and_not_another_expanded_card(self):
-        steps = self.OPEN + [{"click": ".tested .xbtn"}, {"focusSel": ".tested .ex .gl"}, {"key": dict(code="Escape", key="Escape")}]
-        s = self.run_page(steps)[-1]
-        self.assertEqual(self.texts(s, "label"), ["Show the whole test (10 lines)"])
-        self.assertTrue(s["drawerOpen"])
 
-    def test_a_cut_method_shows_the_link_to_its_remaining_lines_only_while_expanded(self):
-        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("long", [self.CALL] + [f"int v{i} = {i};" for i in range(150)])))
-        closed, opened, back = self.run_page(self.OPEN + [{"click": ".tested .xbtn"}, {"click": ".tested .xbtn"}])[-3:]
-        # the third step before the end is the closed one, so read the three snapshots in order
-        self.assertEqual([[e["hidden"] for e in x["reads"]["rest"]] for x in (closed, opened, back)], [[True], [False], [True]])
-        self.assertEqual(len(opened["reads"]["rows"]), tested_by.MAX_WHOLE)
 
     # The drawer scrolls through drawer.scrollTo. The stub has no layout, so each scenario feeds the rectangles page.js measures: a drawer 600 high at the top of
     # the page, a sticky header of 40, so a summary shown from the top sits at 40 + 12 and a target is its position in the drawer's content minus 52.
     FRAME = [dict(sel="#drawer", top=0, height=600), dict(sel=".dh", top=0, height=40)]
     FOLD = 800
+    FIRST_LINE = FOLD + 30 - 52
     SUMMARY = "details.tested > summary"
     ROW_SUMMARY = f"{ROW} > summary"
 
@@ -5069,9 +5004,10 @@ class WholeTestPage(WholeTestFixture):
         return [c for s in snaps for c in s["scrolls"]]
 
     def below_the_fold(self):
-        """Both lists and every row closed or open sit below the visible part of the drawer."""
+        """Both lists and every row closed or open sit below the visible part of the drawer, an opened test's method 300 high under its summary."""
         return self.layout(dict(sel="details.rel > summary", top=self.FOLD, height=30), dict(sel="details.rel", top=self.FOLD, height=400),
-                           dict(sel="details.site > summary", top=self.FOLD, height=30), dict(sel="details.site", top=self.FOLD, height=200))
+                           dict(sel="details.site > summary", top=self.FOLD, height=30), dict(sel="details.site .ex", top=self.FOLD + 30, height=300),
+                           dict(sel="details.site .ln", top=self.FOLD + 30, height=20), dict(sel="details.site", top=self.FOLD, height=400))
 
     def test_alt_r_alt_t_and_right_on_a_closed_section_below_the_fold_scroll_once_with_its_summary_to_the_top(self):
         opened = [{"open": "service"}, self.below_the_fold()]
@@ -5097,20 +5033,20 @@ class WholeTestPage(WholeTestFixture):
         steps = [{"open": "service"}, self.below_the_fold(), {"openDetails": "details.tested"}, {"focusSel": self.SUMMARY}, self.key_plain("ArrowRight")]
         snaps = self.run_page(steps)
         self.assertEqual(self.scrolls(snaps[:-1]), [])
-        self.assertEqual([c["top"] for c in snaps[-1]["scrolls"]], [self.FOLD - 52])
+        self.assertEqual([c["top"] for c in snaps[-1]["scrolls"]], [self.FIRST_LINE])
         self.assertEqual([r["open"] for r in snaps[-1]["reads"]["sites"]], [True])
 
     def test_right_on_a_closed_row_below_the_fold_opens_it_and_scrolls_once(self):
         steps = [{"open": "service"}, self.below_the_fold(), {"openDetails": "details.tested"}, {"focusSel": self.ROW_SUMMARY}, self.key_plain("ArrowRight")]
         snaps = self.run_page(steps)
         self.assertEqual(self.scrolls(snaps[:-1]), [])
-        self.assertEqual([c["top"] for c in snaps[-1]["scrolls"]], [self.FOLD - 52])
+        self.assertEqual([c["top"] for c in snaps[-1]["scrolls"]], [self.FIRST_LINE])
 
     def test_rendering_the_drawer_and_a_toggle_that_no_click_caused_do_not_scroll(self):
         snaps = self.run_page([self.below_the_fold(), {"open": "service"}, {"openDetails": "details.tested"}, {"openDetails": self.ROW}])
         self.assertEqual(self.scrolls(snaps), [])
         self.assertEqual(self.open_sections(snaps[-1]), {"tested"})
-        self.assertEqual(len(snaps[-1]["reads"]["rows"]), 6)
+        self.assertEqual(len(snaps[-1]["reads"]["rows"]), 10)
 
     def test_a_toggle_after_a_click_on_the_summary_scrolls_once_and_the_next_toggle_does_not(self):
         steps = [{"open": "service"}, self.below_the_fold(), {"click": self.SUMMARY, "openDetails": "details.tested"}]
@@ -5124,25 +5060,13 @@ class WholeTestPage(WholeTestFixture):
 
     def test_a_click_on_a_row_summary_scrolls_once_when_its_toggle_comes(self):
         steps = [{"open": "service"}, self.below_the_fold(), {"openDetails": "details.tested"}, {"click": self.ROW_SUMMARY, "openDetails": self.ROW}]
-        self.assertEqual([c["top"] for c in self.run_page(steps)[-1]["scrolls"]], [self.FOLD - 52])
+        self.assertEqual([c["top"] for c in self.run_page(steps)[-1]["scrolls"]], [self.FIRST_LINE])
 
     # An opened test in a box of 300 that fits the drawer, its first row the padding above line 6, its call on line 10
     WHOLE = [dict(sel="details.tested .ex", top=870, height=300), dict(sel=".ln.pad", top=870, height=10), dict(sel='.ln[data-l="6"]', top=880, height=20),
              dict(sel='.ln[data-l="10"]', top=1000, height=20), dict(sel='.ln[data-l="15"]', top=1100, height=20), dict(sel=".ln", top=900, height=20)]
 
-    def test_alt_e_on_a_closed_test_row_scrolls_only_once_when_the_toggle_follows(self):
-        steps = [{"open": "service"}, {"openDetails": "details.tested"}, self.layout(*self.WHOLE),
-                 {"focusSel": self.ROW_SUMMARY}]
-        snaps = self.run_page(steps + [self.ALT_E, {"toggle": self.ROW}])
-        self.assertEqual([c["top"] for c in snaps[-2]["scrolls"]], [870 - 52])
-        self.assertEqual(snaps[-1]["scrolls"], [])
 
-    def test_alt_e_on_a_test_that_fits_the_drawer_shows_it_from_the_first_line_of_the_method_and_a_longer_one_from_its_call(self):
-        fits = self.run_page(self.OPEN + [self.layout(*self.WHOLE), {"focusSel": self.ROW_SUMMARY}, self.ALT_E])[-1]
-        self.assertEqual([c["top"] for c in fits["scrolls"]], [870 - 52])
-        tall = [dict(self.WHOLE[0], height=700)] + self.WHOLE[1:]
-        long = self.run_page(self.OPEN + [self.layout(*tall), {"focusSel": self.ROW_SUMMARY}, self.ALT_E])[-1]
-        self.assertEqual([c["top"] for c in long["scrolls"]], [1000 - 52])
 
     def test_closing_a_row_whose_summary_shows_does_not_scroll_and_one_that_is_out_of_the_visible_part_does(self):
         for top, expected in ((100, []), (20, [0]), (self.FOLD, [self.FOLD - 52])):
@@ -5175,19 +5099,105 @@ class WholeTestPage(WholeTestFixture):
                          {"focusSel": self.SUMMARY}, self.key_plain("ArrowLeft"), {"toggle": "details.tested"}]
                 self.assertEqual([c["top"] for c in self.scrolls(self.run_page(steps)[-2:])], expected)
 
-    def test_a_second_alt_e_during_a_smooth_scroll_lands_it_first_and_collapses_to_where_the_row_sat(self):
-        # the row sits at 500 of the content with the drawer scrolled to 200, so it sat 300 below the drawer's top
-        layout = self.layout(*self.WHOLE, dict(sel="details.tested details.site", top=500, height=400), scroll_top=200)
-        steps = self.OPEN + [layout, {"focusSel": self.ROW_SUMMARY}, self.ALT_E, self.ALT_E]
-        first, second = self.run_page(steps, smooth=True)[-2:]
-        self.assertEqual(first["scrolls"], [{"top": 870 - 52, "behavior": "smooth"}])
-        self.assertEqual(second["scrolls"], [{"top": 870 - 52, "behavior": "instant"}, {"top": 200, "behavior": "smooth"}])
-        self.assertEqual(self.texts(second, "label"), ["Show the whole test (10 lines)"])
+    # What the opened row draws and where focus stays
+    def opened_rows(self, how):
+        """The steps that open the test row by `how`, from a drawer whose Tested by list is closed or open."""
+        base = [{"open": "service"}, {"openDetails": "details.tested"}]
+        return {"click": base + [{"click": self.ROW_SUMMARY, "openDetails": self.ROW}],
+                "Right on the row": base + [{"focusSel": self.ROW_SUMMARY}, self.key_plain("ArrowRight")],
+                "Right on the open list": base + [{"focusSel": self.SUMMARY}, self.key_plain("ArrowRight")]}[how]
 
-    def test_a_second_alt_e_without_a_scroll_in_motion_does_not_jump(self):
-        layout = self.layout(*self.WHOLE, dict(sel="details.tested details.site", top=500, height=400), scroll_top=200)
-        second = self.run_page(self.OPEN + [layout, {"focusSel": self.ROW_SUMMARY}, self.ALT_E, self.ALT_E])[-1]
-        self.assertEqual([c["behavior"] for c in second["scrolls"]], ["auto"])
+    HOW = ("click", "Right on the row", "Right on the open list")
+
+    def test_a_test_row_opens_on_its_whole_method_with_the_call_line_tinted_and_neither_button_nor_row_under_it(self):
+        for how in self.HOW:
+            with self.subTest(how):
+                s = self.run_page(self.opened_rows(how))[-1]
+                self.assertEqual([r["open"] for r in s["reads"]["sites"]], [True])
+                self.assertEqual(len(s["reads"]["rows"]), 10)
+                self.assertIn("@Test", self.texts(s, "rows")[0])
+                self.assertTrue(self.texts(s, "rows")[-1].strip().endswith("}"))
+                self.assertEqual([r["dl"] for r in s["reads"]["hit"]], ["13"])
+                self.assertIn("cancelOrder", self.texts(s, "hit")[0])
+                self.assertEqual((s["reads"]["btn"], s["reads"]["xp"]), ([], []))
+                [ex] = s["reads"]["ex"]
+                self.assertIn("full", ex["cls"])
+                self.assertEqual(ex["id"], "")
+
+    def test_a_method_cut_at_the_cap_shows_the_link_to_its_remaining_lines_as_soon_as_the_row_opens(self):
+        self.write(self.UNIT, self.junit_class("OrderServiceTest", ("long", [self.CALL] + [f"int v{i} = {i};" for i in range(150)])))
+        s = self.run_page(self.opened_rows("click"))[-1]
+        self.assertEqual([e["hidden"] for e in s["reads"]["rest"]], [False])
+        self.assertEqual(len(s["reads"]["rows"]), tested_by.MAX_WHOLE)
+
+    def test_a_test_that_fits_the_drawer_ends_on_its_first_line_and_a_longer_one_on_its_call_line(self):
+        tall = [dict(self.WHOLE[0], height=700)] + self.WHOLE[1:]
+        for how in self.HOW:
+            for name, rules, expected in (("fits", self.WHOLE, 870 - 52), ("longer", tall, 1000 - 52)):
+                with self.subTest(how=how, test=name):
+                    base, rest = self.opened_rows(how)[:2], self.opened_rows(how)[2:]
+                    s = self.run_page(base + [self.layout(*rules)] + rest)[-1]
+                    self.assertEqual([c["top"] for c in s["scrolls"]], [expected])
+
+    def test_nothing_moves_when_the_whole_test_already_shows_and_focus_stays_on_the_summary(self):
+        in_view = [dict(sel="details.tested .ex", top=100, height=300), dict(sel=".ln", top=100, height=20)]
+        steps = [{"open": "service"}, {"openDetails": "details.tested"}, self.layout(*in_view), {"focusSel": self.ROW_SUMMARY}, self.key_plain("ArrowRight")]
+        s = self.run_page(steps)[-1]
+        self.assertEqual(s["scrolls"], [])
+        self.assertTrue(s["reads"]["sites"][0]["open"])
+        self.assertEqual(s["focus"], "summary")
+        self.assertEqual(self.run_page(steps[:-1] + [{"click": self.ROW_SUMMARY, "openDetails": self.ROW}])[-1]["focus"], "summary")
+
+    def test_a_test_without_a_whole_method_keeps_the_short_window_and_reveals_its_summary(self):
+        def without_whole(payload):
+            for site in payload["sites"].values():
+                site.pop("whole", None)
+        s = self.run_page(self.OPEN, edit=without_whole)[-1]
+        self.assertEqual(len(s["reads"]["rows"]), 6)
+        self.assertNotIn("@Test", " ".join(self.texts(s, "rows")))
+        self.assertEqual([r["dl"] for r in s["reads"]["hit"]], ["13"])
+        self.assertNotIn("full", s["reads"]["ex"][0]["cls"])
+        self.assertEqual((s["reads"]["btn"], s["reads"]["xp"], s["reads"]["rest"]), ([], [], []))
+        steps = [{"open": "service"}, self.below_the_fold(), {"openDetails": "details.tested"}, {"focusSel": self.ROW_SUMMARY}, self.key_plain("ArrowRight")]
+        self.assertEqual([c["top"] for c in self.run_page(steps, edit=without_whole)[-1]["scrolls"]], [self.FOLD - 52])
+
+    def test_left_on_an_open_row_closes_it_and_left_on_a_closed_row_closes_the_list(self):
+        left = self.key_plain("ArrowLeft")
+        row = self.run_page(self.OPEN + [{"focusSel": self.ROW_SUMMARY}, left])[-1]
+        self.assertEqual([r["open"] for r in row["reads"]["sites"]], [False])
+        self.assertEqual(self.open_sections(row), {"tested"})
+        lst = self.run_page([{"open": "service"}, {"openDetails": "details.tested"}, {"focusSel": self.ROW_SUMMARY}, left])[-1]
+        self.assertEqual(self.open_sections(lst), set())
+
+    def test_alt_e_on_a_test_row_does_nothing_not_even_a_scroll(self):
+        below = self.layout(*self.WHOLE)
+        for name, target in (("the row summary", self.ROW_SUMMARY), ("a line of the test", ".tested .ex .gl")):
+            with self.subTest(name):
+                before, after = self.run_page(self.OPEN + [below, {"focusSel": target}, self.ALT_E])[-2:]
+                self.assertFalse(after["prevented"])
+                self.assertEqual(after["scrolls"], [])
+                self.assertEqual(after["reads"], before["reads"])
+                self.assertEqual(len(after["reads"]["rows"]), 10)
+        closed = self.run_page([{"open": "service"}, {"openDetails": "details.tested"}, {"focusSel": self.ROW_SUMMARY}, self.ALT_E])[-1]
+        self.assertFalse(closed["prevented"])
+        self.assertEqual([r["open"] for r in closed["reads"]["sites"]], [False])
+
+    def test_alt_e_on_a_card_still_expands_its_file_and_escape_collapses_it_while_a_whole_test_is_no_escape_target(self):
+        esc = self.key_plain("Escape")
+        card = [{"open": "service"}, {"focusSel": ".looks > li > h4"}, self.ALT_E]
+        expanded = self.run_page(card)[-1]
+        self.assertTrue(expanded["prevented"])
+        self.assertIn("full", expanded["reads"]["card"][0]["cls"])
+        collapsed = self.run_page(card + [esc])[-1]
+        self.assertTrue(collapsed["drawerOpen"])
+        self.assertNotIn("full", collapsed["reads"]["card"][0]["cls"])
+        # a whole test beside the expanded card: Escape from inside the test collapses the card and leaves the test
+        beside = self.run_page(card + [{"openDetails": "details.tested"}, {"openDetails": self.ROW}, {"focusSel": ".tested .ex .gl"}, esc])[-1]
+        self.assertNotIn("full", beside["reads"]["card"][0]["cls"])
+        self.assertEqual(len(beside["reads"]["rows"]), 10)
+        # with no card expanded the whole test is nothing to collapse, so Escape closes the drawer
+        alone = self.run_page(self.OPEN + [{"focusSel": ".tested .ex .gl"}, esc])[-1]
+        self.assertFalse(alone["drawerOpen"])
 
 
 class TestedByPageScript(unittest.TestCase):

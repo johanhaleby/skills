@@ -244,17 +244,17 @@
         ${s.entry ? `<span class="entry">${esc(s.entry)}</span>` : ''}
         <span class="ln">${where}</span></summary><div class="sb"></div></details>`;
   }
-  let testBoxes = 0;
   function fillSite(det) {
     const s = D.sites[det.dataset.s], sb = det.querySelector(':scope > .sb');
     if (sb.childElementCount) return;
     // A caller shows its own code and where its call starts, never its callers, so the list stays one level deep
     const next = s.calls.length || s.level ? ''
       : s.entry ? `<p class="start">The call starts here, at a ${esc(s.entry)}.</p>` : '<p class="start">No caller found in the main code.</p>';
-    const w = s.whole && D.methods[s.whole], id = `t${++testBoxes}`;
-    sb.innerHTML = `<div class="ex"${w ? ` id="ex-${id}" data-site="${det.dataset.s}"` : ''} ${exAttrs(s.path, s.start, s.lang)}>${codeHTML(s.text, s.start, s.lang, s.lines, s)}</div>
-      ${w ? `<div class="xp">${expander(id, false, w.n, s.start, s.end, 'test')}</div>` : ''}
-      <p class="gh">${s.new ? '<span class="newfile">New file</span>' : ''}<a href="${s.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${s.start} to ${s.end} on GitHub</a></p>${w && w.gh ? `<p class="gh rest" hidden><a href="${w.gh}" target="_blank" rel="noopener">${D.icon.ext}Open the other ${w.rest} ${w.rest === 1 ? 'line' : 'lines'} of the test on GitHub</a></p>` : ''}${next}`;
+    // A test with its whole method in the page data opens on it, with the lines of the call tinted as in a card's whole file
+    const w = s.whole && D.methods[s.whole], first = w ? w.start || 1 : s.start;
+    const code = w ? codeHTML(w.text, first, s.lang, s.lines, w.new ? {} : w, [s.start, s.end], true) : codeHTML(s.text, s.start, s.lang, s.lines, s);
+    sb.innerHTML = `<div class="ex${w ? ' full' : ''}" ${exAttrs(s.path, first, s.lang)}>${code}</div>
+      <p class="gh">${s.new ? '<span class="newfile">New file</span>' : ''}<a href="${s.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${s.start} to ${s.end} on GitHub</a></p>${w && w.gh ? `<p class="gh rest"><a href="${w.gh}" target="_blank" rel="noopener">${D.icon.ext}Open the other ${w.rest} ${w.rest === 1 ? 'line' : 'lines'} of the test on GitHub</a></p>` : ''}${next}`;
     excerptReady(sb.querySelector('.ex'));
   }
   function fillCallers(det) {
@@ -308,36 +308,32 @@
     drawer.scrollTop = 0;
     walked = null;
   }
-  // The control under a code card's excerpt, and above the whole file, that swaps one for the other.
   // The row under a code card's excerpt box, outside its horizontal scroll, that swaps the excerpt and the whole file.
-  const expander = (k, full, count, a, b, what = 'file') => `<button type="button" class="xbtn" aria-expanded="${full}" aria-controls="ex-${k}" aria-keyshortcuts="Alt+E" title="Alt+E" data-x="${k}">${D.icon[full ? 'collapse' : 'expand']}<span>${
-    full ? `Show lines ${a} to ${b} only` : `Show the whole ${what} (${count} lines)`}</span><kbd aria-hidden="true">Alt+E</kbd></button>`;
+  const expander = (k, full, count, a, b) => `<button type="button" class="xbtn" aria-expanded="${full}" aria-controls="ex-${k}" aria-keyshortcuts="Alt+E" title="Alt+E" data-x="${k}">${D.icon[full ? 'collapse' : 'expand']}<span>${
+    full ? `Show lines ${a} to ${b} only` : `Show the whole file (${count} lines)`}</span><kbd aria-hidden="true">Alt+E</kbd></button>`;
   const rowOf = ex => ex.nextElementSibling && ex.nextElementSibling.matches('.xp') ? ex.nextElementSibling : null;
   // Draws a card's excerpt, or its whole file when `full`, into the card's box and tells the line notes about it.
   // The rows of the first excerpt line keep their place on screen, so the code the card is about does not jump.
-  // What an excerpt box draws: its own lines `c`, the whole `f` they swap with, the lines tinted as a hit, and what `f` is
+  // What a card's excerpt box draws: its own lines `c` and the whole file `f` they swap with
   function sourceOf(ex) {
-    if (ex.dataset.site) { const s = D.sites[ex.dataset.site]; return {c: s, f: D.methods[s.whole], hits: s.lines, what: 'test'}; }
     const c = D.nodes[current].look[+ex.id.slice(3)].code;
-    return {c, f: D.files[c.path], hits: [], what: 'file'};
+    return {c, f: D.files[c.path]};
   }
   function fillCode(ex, full, keep) {
-    const {c, f, hits, what} = sourceOf(ex), k = ex.id.slice(3);
+    const {c, f} = sourceOf(ex), k = ex.id.slice(3);
     const mark = () => ex.querySelector(`.ln[data-l="${c.start}"]`);
     const top = keep && mark() ? mark().getBoundingClientRect().top : null;
     const m = f ? (f.new ? {} : f) : c;
     if (full) {
-      ex.innerHTML = codeHTML(f.text, f.start || 1, c.lang, hits, m, [c.start, c.end], what === 'test');
+      ex.innerHTML = codeHTML(f.text, f.start || 1, c.lang, [], m, [c.start, c.end]);
       ex.dataset.start = f.start || 1;
     } else {
-      ex.innerHTML = codeHTML(c.text, c.start, c.lang, hits, c);
+      ex.innerHTML = codeHTML(c.text, c.start, c.lang, [], c);
       ex.dataset.start = c.start;
     }
     ex.classList.toggle('full', !!full);
     const row = rowOf(ex);
-    if (row) { row.innerHTML = expander(k, !!full, f.n, c.start, c.end, what); row.classList.toggle('is-full', !!full); row.hidden = ex.hidden; }
-    const rest = ex.parentElement.querySelector(':scope > .rest');
-    if (rest) rest.hidden = !full;
+    if (row) { row.innerHTML = expander(k, !!full, f.n, c.start, c.end); row.classList.toggle('is-full', !!full); row.hidden = ex.hidden; }
     ex.dataset.path = c.path; ex.dataset.lang = c.lang;
     ex.setAttribute('role', 'group'); ex.setAttribute('aria-label', `Code of ${c.path.split('/').pop()}, line numbers add a note`);
     if (top !== null && mark()) drawer.scrollTop += mark().getBoundingClientRect().top - top;
@@ -348,8 +344,7 @@
   function toggleWhole(btn) {
     land();
     const ex = drawer.querySelector('#ex-' + btn.dataset.x), {c} = sourceOf(ex);
-    // A test row sits back where it was, a card's file the same
-    const card = ex.closest('details.site') || ex.closest('li');
+    const card = ex.closest('li');
     const full = btn.getAttribute('aria-expanded') !== 'true';
     const sat = card.getBoundingClientRect().top - drawer.getBoundingClientRect().top;
     fillCode(ex, full, true);
@@ -357,9 +352,7 @@
       ex.dataset.sat = sat; ex.dataset.expansion = ++expansions;
       const g = ex.querySelector(`.gl[data-l="${c.start}"]`); ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1); g.tabIndex = 0; g.focus({preventScroll: true});
       const first = ex.querySelector(`.ln[data-l="${c.start}"]`);
-      // A test that fits in the drawer shows from its own first line, a longer one or a file shows its lines
-      if (ex.dataset.site && ex.getBoundingClientRect().height <= visibleHeight() - 12) reveal(ex.querySelector('.ln'), ex, ex, true);
-      else reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));
+      reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));
     } else {
       rowOf(ex).querySelector('.xbtn').focus({preventScroll: true});
       if (ex.dataset.sat) scrollDrawer(drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat);
@@ -388,7 +381,14 @@
     scrollDrawer(drawer.scrollTop + to.getBoundingClientRect().top - top - 12);
   }
   // An opened "Called from", "Tested by" or row brings its summary to the top when too little of it shows. A closed one brings its summary back only when that is out of the visible part.
-  const revealOpened = det => { const s = det.querySelector(':scope > summary'); reveal(s, det, det); };
+  // A test row opens on its whole method: one that fits in the drawer shows from its first line, a longer one from the line of the call.
+  function revealOpened(det) {
+    const whole = det.querySelector(':scope > .sb > .ex.full');
+    if (!whole) { const s = det.querySelector(':scope > summary'); reveal(s, det, det); return; }
+    if (whole.getBoundingClientRect().height <= visibleHeight() - 12) { reveal(whole.querySelector('.ln'), whole, whole, true); return; }
+    const s = D.sites[det.dataset.s], call = whole.querySelector(`.ln[data-l="${s.start}"]`);
+    reveal(call, call, whole.querySelector(`.ln[data-l="${s.end}"]`));
+  }
   const showSummary = det => { const s = det.querySelector(':scope > summary'); reveal(s, s, s, true); };
   // Brings a card's opened excerpt into view with the card's button just above it
   function revealCode(btn) {
@@ -450,15 +450,9 @@
   const roomOf = ex => { const r = ex.getBoundingClientRect(), d = drawer.getBoundingClientRect(); return Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top); };
   document.addEventListener('keydown', ev => {
     if (ev.code !== 'KeyE' || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.repeat || typing(ev.target) || !current) return;
+    // A test row already shows its whole method, so the key does nothing there
+    if (ev.target.closest && ev.target.closest('details.tested details.site')) return;
     land();
-    // On a test row, or inside its excerpt, Alt+E presses that row's button, opening the row first when it is closed
-    const row = ev.target.closest && ev.target.closest('details.site');
-    if (row && row.closest('details.tested') && D.sites[row.dataset.s].whole) {
-      ev.preventDefault();
-      if (!row.open) { row.open = true; fillSite(row); }
-      toggleWhole(row.querySelector('.xp .xbtn'));
-      return;
-    }
     const mine = ev.target.closest && ev.target.closest('.ex');
     const cards = [...drawer.querySelectorAll('.looks > li > .ex:not([hidden])')].filter(rowOf);
     // On a held card whose lines are still hidden, one press shows them and swaps to the whole file
@@ -585,8 +579,8 @@
   // Esc collapses a whole file back to the card's lines, the held card's first, else the one expanded last, and closes the drawer when no whole file shows
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape' || !current || (ev.target.closest && ev.target.closest('.nc, #tray'))) return;
-    const held = cardHeld(), wide = '.ex.full:not([hidden])';
-    const ex = (ev.target.closest && ev.target.closest('.ex.full')) || (held && held.querySelector(wide)) || [...drawer.querySelectorAll(wide)].sort((a, b) => b.dataset.expansion - a.dataset.expansion)[0];
+    const held = cardHeld(), wide = '.ex.full:not([hidden]):has(+ .xp)';
+    const ex = (ev.target.closest && ev.target.closest('.ex.full:has(+ .xp)')) || (held && held.querySelector(wide)) || [...drawer.querySelectorAll(wide)].sort((a, b) => b.dataset.expansion - a.dataset.expansion)[0];
     if (ex && rowOf(ex)) { ev.preventDefault(); toggleWhole(rowOf(ex).querySelector('.xbtn')); return; }
     shut();
   });

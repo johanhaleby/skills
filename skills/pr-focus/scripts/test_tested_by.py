@@ -311,7 +311,7 @@ class WhatAShownSiteHolds(Scan):
 
 
 class WholeMethod(Scan):
-    """The `method` of a test site, the range "Show the whole test" draws: from its first annotation to its closing brace."""
+    """The `method` of a test site, the range a test row draws as its whole test: from its first annotation to its closing brace."""
 
     def site(self, files, path=SVC, sym="charge"):
         card = self.scan(files, path, sym)

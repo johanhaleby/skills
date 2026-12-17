@@ -21,10 +21,10 @@
 const vm = require('vm');
 
 // The selectors page.js uses on the map and the drawer: a comma list of chains of compounds joined by a space or >, a compound being
-// tag, #id, .class, [attr], [attr="v"], :not(compound). Anything else throws so a new selector fails loudly instead of matching nothing.
+// tag, #id, .class, [attr], [attr="v"], :not(compound), :has(+ compound) (the next sibling matches). Anything else throws so a new selector fails loudly instead of matching nothing.
 function parseCompound(s) {
-  const c = {tag: null, id: null, classes: [], attrs: [], not: []};
-  const re = /^(?:([a-zA-Z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:(\^?)=(?:"([^"]*)"|([^\]]*)))?\]|:not\(((?:[^()]|\([^)]*\))*)\))/;
+  const c = {tag: null, id: null, classes: [], attrs: [], not: [], hasNext: []};
+  const re = /^(?:([a-zA-Z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:(\^?)=(?:"([^"]*)"|([^\]]*)))?\]|:has\(\+\s*([^()]*)\)|:not\(((?:[^()]|\([^)]*\))*)\))/;
   let rest = s;
   while (rest) {
     const m = re.exec(rest);
@@ -33,7 +33,8 @@ function parseCompound(s) {
     else if (m[2]) c.id = m[2];
     else if (m[3]) c.classes.push(m[3]);
     else if (m[4]) c.attrs.push([m[4], m[6] !== undefined ? m[6] : m[7], m[5]]);
-    else c.not.push(parseCompound(m[8]));
+    else if (m[8] !== undefined) c.hasNext.push(parseCompound(m[8].trim()));
+    else c.not.push(parseCompound(m[9]));
     rest = rest.slice(m[0].length);
   }
   return c;
@@ -83,7 +84,8 @@ class Fake {
   all() { return this.children.flatMap(c => [c, ...c.all()]); }
   one(c) {
     return (!c.tag || c.tag === this.tagName.toLowerCase()) && (!c.id || c.id === this.id) && c.classes.every(k => this.cls.has(k))
-      && c.attrs.every(([n, v, op]) => { const a = this.attr(n); return v === undefined ? a !== null : op === '^' ? a !== null && a.startsWith(v) : a === v; }) && !c.not.some(n => this.one(n));
+      && c.attrs.every(([n, v, op]) => { const a = this.attr(n); return v === undefined ? a !== null : op === '^' ? a !== null && a.startsWith(v) : a === v; }) && !c.not.some(n => this.one(n))
+      && c.hasNext.every(n => !!this.nextElementSibling && this.nextElementSibling.one(n));
   }
   // `scope`, for a selector that starts with :scope >, is the element the first compound must be a child of
   chainMatches(chain, i, scope) {
