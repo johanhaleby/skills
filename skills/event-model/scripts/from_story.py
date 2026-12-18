@@ -21,6 +21,11 @@ sentence's words, links back with `step: {board, n}`, puts the screen with the `
 event in the `to` actor's stream. Every other sentence is skipped with one line on stderr naming its
 number and why. A system that acts on its own needs a trigger, so write that slice by hand.
 
+Handing work to a system does not mean the system saves something, and the script cannot tell from
+the words. Each slice therefore carries a `# CHECK` comment. Answer "what does the system save
+here?" for every slice, and rewrite one that saves nothing as a stateView slice (a screen and its
+read model), with the choice as a field of the next command that does save, then delete the comment.
+
 The screen, command and event names are unknown here and are written as `TODO screen N`,
 `TODO command N` and `TODO event N`, N being the sentence's position. Replace every one, then check
 the model with validate.py, whose rule R11 reports each of those three forms still left, and no other text that starts with TODO. The skeleton can also carry R4 findings,
@@ -87,6 +92,7 @@ def skeleton(spec, self_starting):
             name = f"{name} (sentence {position})"
         taken.add(model.ident(name))
         slices += [
+            "  # CHECK: what does the system save here? If nothing (the person only looks or picks), make this a stateView slice",
             f"  - name: {scalar(name)}",
             "    type: stateChange",
             f"    step: {{board: {scalar(spec['title'])}, n: {json.dumps(n)}}}",

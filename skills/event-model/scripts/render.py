@@ -75,9 +75,12 @@ the directory holding MODEL. Their sentences head the columns.
 With --steps FILE they are looked up in the workshop's JSON list of stories instead,
   [{"title": ..., "key": ..., "sentences": [{"n": 1, "text": ...}]}]
 as validate.py reads it, and every slice must carry a `step`. The columns are headed from the list, and
-each model picture's root <svg> (not the scenario grid's) gets four attributes:
+each model picture's root <svg> (not the scenario grid's) gets five attributes:
   data-em-steps        JSON [{"board", "n", "text"}], the sentences the whole model is drawn against,
                        each once in the order the slices first name it, the same on every picture
+  data-em-story-steps  JSON [{"board", "n", "text"}], EVERY sentence of every board the model names, as the
+                       --steps list gives them, in board order then `n` order, the same on every picture.
+                       A sentence in it but not in data-em-steps was left out on purpose
   data-em-flow         the flow's id, empty for a `slices` model
   data-em-flow-index   the flow's place in the YAML from 1, not its place in the file names
   data-em-flow-count   how many flows the model has
@@ -1130,10 +1133,15 @@ def workshop_attributes(m, flow, workshop):
             if (board, n) not in seen:
                 seen.add((board, n))
                 drawn.append({"board": board, "n": n, "text": model.steps_text(by_title[board], n)})
+    named = {step["board"] for step in drawn}
+    story = [{"board": entry["title"], "n": sentence["n"], "text": sentence["text"]}
+             for entry in workshop.entries if entry["title"] in named
+             for sentence in sorted(entry["sentences"], key=lambda each: each["n"])]
     index = next(i for i, each in enumerate(m.flows(), 1) if each is flow)
     values = (("data-em-flow", "" if m.implicit_flow else flow.id), ("data-em-flow-index", index),
               ("data-em-flow-count", len(m.flows())),
-              ("data-em-steps", json.dumps(drawn, ensure_ascii=False, separators=(",", ":"))))
+              ("data-em-steps", json.dumps(drawn, ensure_ascii=False, separators=(",", ":"))),
+              ("data-em-story-steps", json.dumps(story, ensure_ascii=False, separators=(",", ":"))))
     return "".join(f' {name}="{esc(value)}"' for name, value in values)
 
 
@@ -1141,7 +1149,7 @@ def render_svg(m, flow, stories_dir, workshop=None):
     """The picture of one flow as SVG text, and a (slice name, crossings inside it, crossings where arrows
     pass over it) triple for each slice whose arrows still cross. `workshop`, a model.Steps, takes the
     sentences that head the columns from it in place of the story files and marks the root `<svg>` with
-    data-em-steps, data-em-flow, data-em-flow-index and data-em-flow-count."""
+    data-em-steps, data-em-story-steps, data-em-flow, data-em-flow-index and data-em-flow-count."""
     builder = Builder(m, flow)
     lanes = m.lanes(flow)
     cols = []

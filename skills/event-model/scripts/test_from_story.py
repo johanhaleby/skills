@@ -222,6 +222,37 @@ class CoffeeOrderSkeletonTest(SkeletonCase):
         with self.subTest("no finding points at the step, so the story links resolve"):
             self.assertFalse([f for f in findings if "step" in f.where], findings)
 
+    def test_every_generated_slice_is_preceded_by_a_check_comment_and_there_is_one_per_slice(self):
+        _, out = self.generate(COFFEE_STORY)
+        lines = out.read_text(encoding="utf-8").splitlines()
+        prefix = "  # CHECK: what does the system save here?"
+        starts = [i for i, line in enumerate(lines) if line.startswith("  - name:")]
+        comments = [i for i, line in enumerate(lines) if line.startswith("  # CHECK:")]
+
+        with self.subTest("one CHECK comment per slice, two for the two slices"):
+            self.assertEqual(2, len(starts), "\n".join(lines))
+            self.assertEqual(len(starts), len(comments), "\n".join(lines))
+        with self.subTest("each slice is directly preceded by a CHECK line that starts with the question"):
+            self.assertEqual([i - 1 for i in starts], comments)
+            self.assertTrue(all(lines[i - 1].startswith(prefix) for i in starts), "\n".join(lines))
+
+    def test_the_check_comments_are_not_findings_and_survive_naming_as_valid_yaml(self):
+        _, out = self.generate(COFFEE_STORY)
+        named = self.tmp / "named.eventmodel.yml"
+        named.write_text(with_names(out.read_text(encoding="utf-8")), encoding="utf-8")
+
+        before = run_validate(out, "--stories", EXAMPLE_STORIES)
+        after = run_validate(named, "--stories", EXAMPLE_STORIES)
+        _, findings = self.check(out, EXAMPLE_STORIES)
+
+        with self.subTest("R11 findings on the skeleton never mention the comment"):
+            self.assertFalse([f for f in findings if "CHECK" in f.problem], findings)
+            self.assertFalse([line for line in before.lines if "CHECK" in line], before.stdout)
+        with self.subTest("the named file still carries both comments and validates"):
+            self.assertEqual(2, named.read_text(encoding="utf-8").count("  # CHECK:"))
+            self.assertEqual(0, after.returncode, after.stdout + after.stderr)
+            self.assertEqual([f"ok: {named}: 2 slices, 4 lanes"], after.lines)
+
     def test_validate_py_reports_six_placeholders_for_the_skeleton_and_none_once_they_are_named(self):
         _, out = self.generate(COFFEE_STORY)
         named = self.tmp / "named.eventmodel.yml"
