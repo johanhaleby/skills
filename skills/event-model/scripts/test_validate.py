@@ -138,8 +138,8 @@ class WorkedExampleTest(unittest.TestCase):
 
         with self.subTest("exit status is 0"):
             self.assertEqual(0, run.returncode, run.stdout + run.stderr)
-        with self.subTest("the ok line counts four slices and six lanes"):
-            self.assertEqual([f"ok: {EXAMPLE}: 4 slices, 6 lanes"], run.lines)
+        with self.subTest("the ok line counts five slices and seven lanes"):
+            self.assertEqual([f"ok: {EXAMPLE}: 5 slices, 7 lanes"], run.lines)
         with self.subTest("nothing on stderr"):
             self.assertEqual("", run.stderr)
 
@@ -160,7 +160,7 @@ class WorkedExampleTest(unittest.TestCase):
 
         self.assertEqual(
             [("actor", "Barista"), ("actor", "Customer"), ("automations", "Automations"),
-             ("commands", "Commands and views"), ("stream", "Orders"), ("stream", "Payments")],
+             ("commands", "Commands and views"), ("stream", "Menu"), ("stream", "Orders"), ("stream", "Payments")],
             [(lane.kind, lane.name) for lane in parsed.lanes()])
 
     def test_a_model_without_an_automation_slice_has_no_automations_lane(self):
@@ -222,8 +222,8 @@ class RemovedKeysTest(ValidatorCase):
 
     def test_by_on_a_readmodel_or_an_automation_is_an_r1_unknown_key(self):
         data = model.load(EXAMPLE)
-        data["slices"][1]["readmodel"]["by"] = ["UnpaidOrdersProjection"]
-        data["slices"][3]["automation"]["by"] = ["ReceiptPrinter"]
+        data["slices"][2]["readmodel"]["by"] = ["UnpaidOrdersProjection"]
+        data["slices"][4]["automation"]["by"] = ["ReceiptPrinter"]
 
         findings = model.validate(data, EXAMPLE_STORIES)
 
@@ -3320,6 +3320,88 @@ class ReadBeforeActingTest(ValidatorCase):
 
         self.assertEqual(1, run.returncode)
         self.assertTrue(run.lines[0].endswith("[R15]"), run.lines)
+
+
+class BeforeEventsTest(ValidatorCase):
+    """`before` lists the events recorded before the story, which a read model may read."""
+
+    BEFORE = {"name": "Menu published", "stream": "Menu"}
+    MENU = {"name": "Show the menu", "type": "stateView", "readmodel": {"name": "Menu", "on": ["Menu published"]},
+            "screen": {"name": "Board", "to": "Customer", "shows": ["Drink"]},
+            "scenarios": [{"name": "The menu lists a drink", "given": ["Menu published"], "then": {"drink": "flat white"}}]}
+    PAY = {"name": "Pay", "type": "stateChange", "screen": {"name": "Till", "to": "Barista"},
+           "command": {"name": "Pay order"}, "events": [{"name": "Order paid", "stream": "Payments"}]}
+
+    def model(self, before, *slices):
+        return {"eventmodel": 1, "title": "Menu", "before": before, "slices": list(slices or [self.MENU])}
+
+    def test_a_before_event_a_read_model_reads_is_valid(self):
+        self.assertEqual([], self.check(self.model([self.BEFORE])))
+
+    def test_a_before_event_with_fields_and_a_class_is_valid(self):
+        event = self.BEFORE | {"class": "MenuPublishedEvent", "fields": [{"name": "drink", "type": "text"}]}
+
+        self.assertEqual([], [f for f in self.check(self.model([event])) if f.rule == "R1"])
+
+    def test_a_before_event_is_valid_in_a_model_with_flows(self):
+        data = {"eventmodel": 1, "title": "Menu", "before": [self.BEFORE],
+                "flows": [{"name": "Read", "slices": [self.MENU]}, {"name": "Pay", "slices": [self.PAY]}]}
+
+        self.assertEqual([], self.check(data))
+
+    def test_a_scenario_then_may_name_a_before_event(self):
+        pay = self.PAY | {"scenarios": [{"name": "Paying echoes the menu", "when": "Pay order", "then": ["Menu published"]}]}
+
+        self.assertEqual([], self.check(self.model([self.BEFORE], self.MENU, pay)))
+
+    def test_no_step_is_demanded_of_a_before_event(self):
+        stories = HERE.parent / "examples"
+
+        self.assertEqual([], model.check(self.write_model(self.model([self.BEFORE])), stories)[1])
+
+    def test_a_stray_key_is_an_r1_finding(self):
+        findings = self.check(self.model([self.BEFORE | {"oops": 1}]))
+
+        self.assertEqual([("R1", "before[1].oops")], [(f.rule, f.where.split(", ", 1)[1]) for f in findings])
+
+    def test_a_missing_stream_is_an_r1_finding(self):
+        findings = self.check(self.model([{"name": "Menu published"}]))
+
+        self.assertEqual([("R1", "before[1]")], [(f.rule, f.where.split(", ", 1)[1]) for f in findings])
+
+    def test_a_before_that_is_not_a_list_is_an_r1_finding(self):
+        findings = self.check(self.model(self.BEFORE))
+
+        self.assertEqual(("R1", "`before` is a mapping, not a list"), (findings[0].rule, findings[0].problem))
+
+    def test_a_before_entry_that_is_not_a_mapping_is_an_r1_finding(self):
+        findings = self.check(self.model(["Menu published"]))
+
+        self.assertEqual(("R1", "before[1] is text, not a mapping"), (findings[0].rule, findings[0].problem))
+
+    def test_an_event_a_slice_also_records_is_a_finding_at_the_slice(self):
+        pay = self.PAY | {"events": [{"name": "Menu published", "stream": "Menu"}]}
+
+        findings = self.check(self.model([self.BEFORE], pay, self.MENU))
+
+        self.assertEqual([("R4", "the event `Menu published` is defined twice, here and in before[1]")],
+                         [(f.rule, f.problem) for f in findings])
+
+    def test_an_event_listed_twice_in_before_is_a_finding(self):
+        findings = self.check(self.model([self.BEFORE, self.BEFORE]))
+
+        self.assertEqual([("R4", "before[2]")], [(f.rule, f.where.split(", ", 1)[1]) for f in findings])
+
+    def test_an_event_nobody_defines_is_still_an_r5_finding(self):
+        findings = self.check(self.model([{"name": "Prices set", "stream": "Menu"}]))
+
+        self.assertEqual(["R5"], [f.rule for f in findings])
+
+    def test_a_model_without_before_still_needs_the_event_defined(self):
+        data = self.model([self.BEFORE])
+        del data["before"]
+
+        self.assertEqual(["R5"], [f.rule for f in self.check(data)])
 
 
 if __name__ == "__main__":

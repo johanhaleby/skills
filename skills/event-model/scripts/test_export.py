@@ -215,6 +215,7 @@ def expected_order_coffee(schema):
         "name": "Order coffee",
         "description": "The counter once the till records orders as events.",
         "swimlanes": [
+            {"id": "menu", "name": "Menu", "kind": "system"},
             {"id": "orders", "name": "Orders", "kind": "system"},
             {"id": "payments", "name": "Payments", "kind": "system"},
         ],
@@ -223,6 +224,10 @@ def expected_order_coffee(schema):
             "customer": {"name": "Customer"},
         },
         "events": {
+            "drink-added-to-menu": {"name": "Drink added to menu", "swimlaneId": "menu", "fields": [
+                {"name": "drink", "type": "string"},
+                {"name": "price", "type": "decimal"},
+            ]},
             "order-rung-up": {"name": "Order rung up", "swimlaneId": "orders", "fields": [
                 {"name": "order", "type": "integer"},
                 {"name": "drink", "type": "string"},
@@ -251,6 +256,7 @@ def expected_order_coffee(schema):
             "print-receipt": {"name": "Print receipt", "fields": [{"name": "order", "type": "integer"}]},
         },
         "readModels": {
+            "menu": {"name": "Menu", "builtFromEventIds": ["drink-added-to-menu"]},
             "amount-due": {"name": "Amount due", "builtFromEventIds": ["order-rung-up"],
                               "fields": [{"name": "order", "type": "integer"}, {"name": "amount", "type": "decimal"}]},
             "receipts-to-print": {"name": "Receipts to print", "builtFromEventIds": ["order-paid", "receipt-printed"],
@@ -264,6 +270,16 @@ def expected_order_coffee(schema):
             "receipt-printer": {"name": "Receipt printer"},
         },
         "slices": [
+            {
+                "id": "menu-on-the-till",
+                "name": "Menu on the till",
+                "pattern": "stateView",
+                "swimlaneId": "menu",
+                "status": "created",
+                "screenId": "till",
+                "readModelId": "menu",
+                "scenarios": [],
+            },
             {
                 "id": "ring-up-the-order",
                 "name": "Ring up the order",
@@ -365,8 +381,8 @@ class WorkedExampleTest(ExportCase):
 
         with self.subTest("exit status is 0 and stderr is empty"):
             self.assertEqual((0, ""), (run.returncode, run.stderr), run.stdout + run.stderr)
-        with self.subTest("stdout reports the file with four slices and two swimlanes"):
-            self.assertEqual([f"wrote: {out}: 4 slices, 2 swimlanes"], run.lines)
+        with self.subTest("stdout reports the file with five slices and three swimlanes"):
+            self.assertEqual([f"wrote: {out}: 5 slices, 3 swimlanes"], run.lines)
         doc = json.loads(out.read_text(encoding="utf-8"))
         expected = expected_order_coffee(pinned_schema())
         with self.subTest("the document holds exactly the expected top-level keys"):
@@ -375,7 +391,7 @@ class WorkedExampleTest(ExportCase):
             if key != "slices":
                 with self.subTest(f"top level: {key}"):
                     self.assertEqual(canonical(expected[key]), canonical(doc[key]))
-        with self.subTest("four slices in file order"):
+        with self.subTest("five slices in file order"):
             self.assertEqual([s["id"] for s in expected["slices"]], [s["id"] for s in doc["slices"]])
         for want, got in zip(expected["slices"], doc["slices"]):
             with self.subTest(f"slice {want['id']}"):
@@ -1191,7 +1207,7 @@ class OutputHandlingTest(ExportCase):
 
         with self.subTest("exit status is 0 and stdout names the file beside the model"):
             self.assertEqual(0, run.returncode, run.stdout + run.stderr)
-            self.assertEqual([f"wrote: {beside / 'shop.eventmodel.json'}: 4 slices, 2 swimlanes"], run.lines)
+            self.assertEqual([f"wrote: {beside / 'shop.eventmodel.json'}: 5 slices, 3 swimlanes"], run.lines)
         with self.subTest("the directory holds the model and the JSON and no temporary file"):
             self.assertEqual(["shop.eventmodel.json", "shop.eventmodel.yml"], listing(beside))
         with self.subTest("the file is a valid document"):

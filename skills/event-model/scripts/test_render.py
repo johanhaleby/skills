@@ -445,7 +445,7 @@ class Css:
 
 def expected_lanes(data):
     """Screen `to` values in definition order, Automations when any, Commands and views, then streams."""
-    actors, streams = {}, {}
+    actors, streams = {}, dict.fromkeys(e["stream"] for e in data.get("before", []))
     for s in data["slices"]:
         if isinstance(s.get("screen"), dict):
             actors.setdefault(s["screen"]["to"], None)
@@ -1089,7 +1089,8 @@ class ElementsTest(RenderCase):
         observed = self.observed_cells(drawn("example").svg)
 
         self.assertEqual([
-            {("screen", "Till", False), ("command", "Ring up order", False), ("event", "Order rung up", False)},
+            {("event", "Drink added to menu", True), ("readmodel", "Menu", False),
+             ("screen", "Till", False), ("command", "Ring up order", False), ("event", "Order rung up", False)},
             {("readmodel", "Amount due", False), ("screen", "Card terminal", False),
              ("command", "Pay order", False), ("event", "Order paid", False)},
             {("readmodel", "Receipts to print", False),
@@ -1113,7 +1114,7 @@ class ElementsTest(RenderCase):
             with self.subTest(key):
                 svg = drawn(key).svg
                 swatches = [r for r in svg.legend if r.ref]
-                captions = [t for t in svg.texts if t.y >= svg.bottom and t.s == caption]
+                captions = [t for t in svg.texts if t.y >= svg.bottom and t.s in (caption, "Recorded before this story")]
                 self.assertEqual(len(swatches), len(captions))
                 for swatch in swatches:
                     seen += 1
@@ -5238,10 +5239,10 @@ class CorridorTest(RenderCase):
                 for points, start, end in connect(self, svg) if svg.name_of(end) == "Receipts to print"]
 
         with self.subTest("the only arrow into the list is from Order paid, recorded by an earlier slice"):
-            self.assertEqual([("Order paid", False, 2, True)], into)
+            self.assertEqual([("Order paid", False, 3, True)], into)
         with self.subTest("the event the slice records is drawn once, under the command, and no box of it feeds the list"):
             printed = [c for c in svg.cells if svg.name_of(c) == "Receipt printed"]
-            self.assertEqual([(3, False)], [(svg.slice_of(c), c.ref) for c in printed])
+            self.assertEqual([(4, False)], [(svg.slice_of(c), c.ref) for c in printed])
 
     def test_references_to_an_element_another_flow_defines_stay_dashed_copies_and_no_arrow_leaves_their_flow(self):
         run = run_render(self.write("flows.eventmodel.yml", FLOWS.read_text(encoding="utf-8")))
@@ -6743,6 +6744,77 @@ class ButtonToCommandLayoutTest(RenderCase):
                     with self.subTest(f"{label} {svg.name_of(command)}"):
                         self.assertEqual(screen.x + screen.w, command.x + command.w)
         self.assertGreater(seen, 5)
+
+
+class BeforeEventsTest(RenderCase):
+    """An event listed in `before` is drawn dashed to the left of the slice that reads it, once per flow."""
+
+    CAPTION = "Recorded before this story"
+    READ = {"name": "Show the menu", "type": "stateView", "readmodel": {"name": "Menu", "on": ["Menu published"]},
+            "screen": {"name": "Board", "to": "Customer", "shows": ["Drink"]}}
+
+    def data(self, before=None, *slices):
+        data = {"eventmodel": 1, "title": "Menu", "slices": list(slices or [self.READ])}
+        if before is not None:
+            data["before"] = before
+        return data
+
+    def menu_events(self, svg):
+        return [c for c in svg.cells if c.kind == "event" and svg.name_of(c) == "Menu published"]
+
+    def test_it_is_drawn_once_dashed_and_left_of_the_read_model_with_an_arrow_to_it(self):
+        svg = self.draw(self.data([{"name": "Menu published", "stream": "Menu"}]))
+        [event] = self.menu_events(svg)
+        readmodel = next(c for c in svg.cells if c.kind == "readmodel")
+
+        with self.subTest("dashed"):
+            self.assertIn("em-ref", event.classes)
+        with self.subTest("left of the read model"):
+            self.assertLess(event.x, readmodel.x)
+        with self.subTest("one arrow to the read model"):
+            self.assertEqual(1, len([1 for _, start, end in connect(self, svg) if start is event and end is readmodel]))
+
+    def test_the_legend_names_it(self):
+        svg = self.draw(self.data([{"name": "Menu published", "stream": "Menu"}]))
+
+        self.assertEqual([self.CAPTION], [t.s for t in svg.texts if t.s == self.CAPTION])
+
+    def test_the_legend_has_no_entry_for_a_model_without_before(self):
+        pay = stateChange("Pay", command="Pay order", event="Order paid")
+        read = {**self.READ, "readmodel": {"name": "Paid orders", "on": ["Order paid"]}}
+
+        svg = self.draw(self.data(None, pay, read))
+
+        self.assertNotIn(self.CAPTION, [t.s for t in svg.texts])
+
+    def test_a_before_event_does_not_use_the_named_in_another_slice_legend_entry(self):
+        svg = self.draw(self.data([{"name": "Menu published", "stream": "Menu"}]))
+
+        self.assertNotIn("Named here, defined in another slice", [t.s for t in svg.texts])
+
+    def test_a_before_event_nothing_reads_is_not_drawn(self):
+        svg = self.draw(self.data([{"name": "Menu published", "stream": "Menu"}, {"name": "Prices set", "stream": "Menu"}]))
+
+        self.assertEqual(["Menu published"], [svg.name_of(c) for c in svg.cells if c.kind == "event"])
+
+    def test_it_is_drawn_once_in_each_flow_that_reads_it(self):
+        again = {**self.READ, "name": "Show the menu again", "readmodel": {"name": "Menu again", "on": ["Menu published"]},
+                 "screen": {"name": "Poster", "to": "Customer", "shows": ["Drink"]}}
+        data = {"eventmodel": 1, "title": "Menu", "before": [{"name": "Menu published", "stream": "Menu"}],
+                "flows": [{"name": "First", "slices": [self.READ]}, {"name": "Second", "slices": [again]}]}
+
+        for index in (0, 1):
+            with self.subTest(f"flow {index + 1}"):
+                svg = self.draw_flow(data, index)
+                [event] = self.menu_events(svg)
+                self.assertIn("em-ref", event.classes)
+
+    def test_a_model_without_before_draws_the_same_picture(self):
+        data = self.data(None, stateChange("Pay", command="Pay order", event="Order paid"))
+        plain = self.draw(data)
+        empty = self.draw({**data, "before": []})
+
+        self.assertEqual(plain.text, empty.text)
 
 
 if __name__ == "__main__":
