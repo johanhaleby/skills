@@ -6085,7 +6085,7 @@ class FlowsDrawnTest(RenderCase):
 WORKSHOP = FIXTURES / "workshop"
 PARKING_MODEL = WORKSHOP / "book-a-parking-space.eventmodel.yml"
 PARKING_STEPS = WORKSHOP / "book-a-parking-space.steps.json"
-STEPS_ATTRIBUTES = ("data-em-steps", "data-em-flow", "data-em-flow-index", "data-em-flow-count")
+STEPS_ATTRIBUTES = ("data-em-steps", "data-em-flow", "data-em-flow-index", "data-em-flow-count", "data-em-story-steps")
 
 
 def story(title, *texts, key=None):
@@ -6141,23 +6141,23 @@ class WorkshopStepsRenderTest(RenderCase):
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
         return Svg(out.read_text(encoding="utf-8"))
 
-    def render_three_flows(self):
+    def render_three_flows(self, entries=None):
         """flow picture file name -> its Svg, for the three model pictures, the scenario grids left out."""
         path = self.write_model(self.THREE_FLOWS)
         out = self.tmp / "pictures"
         out.mkdir()
-        run = run_render(path, "--steps", self.steps_file(), "-o", out / "drawn.svg")
+        run = run_render(path, "--steps", self.steps_file(entries), "-o", out / "drawn.svg")
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
         return {p.name: Svg(p.read_text(encoding="utf-8")) for p in sorted(out.glob("drawn.*.svg"))
                 if not p.name.endswith(".scenarios.svg")}
 
-    # -- the four attributes on a `slices` model
+    # -- the five attributes on a `slices` model
 
-    def test_a_slices_model_root_carries_the_four_attributes_with_an_empty_flow_id(self):
+    def test_a_slices_model_root_carries_the_five_attributes_with_an_empty_flow_id(self):
         root = self.render_parking().root
 
         self.assertEqual(set(STEPS_ATTRIBUTES), set(em_attributes(root)))
-        self.assertEqual(("", "1", "1"), tuple(root.get(a) for a in STEPS_ATTRIBUTES[1:]))
+        self.assertEqual(("", "1", "1"), tuple(root.get(a) for a in STEPS_ATTRIBUTES[1:4]))
 
     def test_data_em_steps_lists_the_sentences_the_slices_name_with_the_text_of_the_steps_file(self):
         texts = parking_texts()
@@ -6201,7 +6201,7 @@ class WorkshopStepsRenderTest(RenderCase):
         self.assertEqual({"drawn.apple-pickup.svg": ("apple-pickup", "2", "3"),
                           "drawn.mango-return.svg": ("mango-return", "3", "3"),
                           "drawn.zebra-crossing.svg": ("zebra-crossing", "1", "3")},
-                         {name: tuple(svg.root.get(a) for a in STEPS_ATTRIBUTES[1:]) for name, svg in pictures.items()})
+                         {name: tuple(svg.root.get(a) for a in STEPS_ATTRIBUTES[1:4]) for name, svg in pictures.items()})
 
     def test_the_picture_whose_file_name_sorts_first_is_not_the_first_flow(self):
         pictures = self.render_three_flows()
@@ -6235,6 +6235,94 @@ class WorkshopStepsRenderTest(RenderCase):
             with self.subTest(name):
                 self.assertEqual(set(STEPS_ATTRIBUTES), set(em_attributes(svg.root)))
                 self.assertEqual([], [e.tag for e in svg.root.iter() if e is not svg.root and em_attributes(e)])
+
+    # -- data-em-story-steps, every sentence of every board the model names
+
+    @staticmethod
+    def story_of(svg):
+        return json.loads(svg.root.get("data-em-story-steps"))
+
+    def test_data_em_story_steps_lists_every_sentence_of_the_board_including_those_the_slices_skip(self):
+        texts = parking_texts()
+
+        root = self.render_parking().root
+        listed = json.loads(root.get("data-em-story-steps"))
+        drawn = json.loads(root.get("data-em-steps"))
+
+        self.assertEqual([{"board": "Book a parking space", "n": n, "text": texts[n]} for n in sorted(texts)], listed)
+        self.assertEqual([1, 6], [e["n"] for e in listed if e not in drawn])
+        self.assertTrue(all(e in listed for e in drawn))
+        self.assertLess(len(drawn), len(listed))
+        self.assertEqual(json.dumps(listed, ensure_ascii=False, separators=(",", ":")), root.get("data-em-story-steps"))
+
+    def test_a_board_no_slice_names_is_absent_from_data_em_story_steps(self):
+        unnamed = story("Pay the fine", "Driver pays Fine at Desk", "Clerk stamps Fine")
+        entries = self.STORIES + [unnamed]
+
+        for name, svg in self.render_three_flows(entries).items():
+            with self.subTest(name):
+                self.assertEqual({"Park the car", "Leave the car park"}, {e["board"] for e in self.story_of(svg)})
+
+    def test_every_picture_of_a_three_flow_model_carries_the_same_story_steps_of_every_named_board(self):
+        pictures = self.render_three_flows()
+        expected = [{"board": entry["title"], "n": s["n"], "text": s["text"]}
+                    for entry in self.STORIES for s in entry["sentences"]]
+
+        self.assertEqual(3, len(pictures))
+        for name, svg in pictures.items():
+            with self.subTest(name):
+                self.assertEqual(expected, self.story_of(svg))
+        self.assertEqual(1, len({svg.root.get("data-em-story-steps") for svg in pictures.values()}))
+
+    def test_data_em_story_steps_follows_the_board_order_of_the_steps_file_then_n_even_if_the_file_lists_sentences_out_of_order(self):
+        leave = story("Leave the car park", "Driver inserts Ticket in Exit gate", "Exit gate opens for Driver")
+        park = story("Park the car", "Driver arrives at Car park", "Driver takes Ticket from Barrier",
+                     "Driver pays Fee at Pay station")
+        leave["sentences"].reverse()
+        park["sentences"] = [park["sentences"][2], park["sentences"][0], park["sentences"][1]]
+
+        svg = next(iter(self.render_three_flows([leave, park]).values()))
+
+        self.assertEqual([("Leave the car park", 1), ("Leave the car park", 2),
+                          ("Park the car", 1), ("Park the car", 2), ("Park the car", 3)],
+                         [(e["board"], e["n"]) for e in self.story_of(svg)])
+
+    def test_sentences_sharing_a_number_stay_separate_entries_of_data_em_story_steps(self):
+        park = story("Park the car", "Driver arrives at Car park", "Driver takes Ticket from Barrier",
+                     "Driver pays Fee at Pay station")
+        park["sentences"].append({"n": 1, "text": "Barrier lifts for Driver"})
+
+        svg = next(iter(self.render_three_flows([park, self.STORIES[1]]).values()))
+
+        self.assertEqual(["Driver arrives at Car park", "Barrier lifts for Driver"],
+                         [e["text"] for e in self.story_of(svg) if (e["board"], e["n"]) == ("Park the car", 1)])
+
+    def test_a_changed_sentence_in_the_steps_file_shows_in_data_em_story_steps_also_where_no_slice_names_it(self):
+        edited = json.loads(PARKING_STEPS.read_text(encoding="utf-8"))
+        edited[0]["sentences"][0]["text"] = "Driver opens Parking app"
+        edited[0]["sentences"][1]["text"] = "Driver reserves Parking space in Parking app"
+
+        listed = self.story_of(self.render_parking(edited))
+
+        self.assertEqual(["Driver opens Parking app", "Driver reserves Parking space in Parking app"],
+                         [e["text"] for e in listed[:2]])
+
+    def test_xml_invalid_characters_in_sentence_text_come_back_from_both_attributes_as_given(self):
+        named = "Driver takes Ticket\x01 from a￿b Barrier"
+        unnamed = "Driver pays a￿b Fee\x01 at Pay station"
+        park = story("Park the car", named, unnamed, "Driver pays Fee at Pay station")
+
+        pictures = self.render_three_flows([park, self.STORIES[1]])
+
+        self.assertEqual(3, len(pictures))
+        for name, svg in pictures.items():
+            with self.subTest(name):
+                drawn = json.loads(svg.root.get("data-em-steps"))
+                listed = self.story_of(svg)
+                self.assertIn({"board": "Park the car", "n": 1, "text": named}, drawn)
+                self.assertIn({"board": "Park the car", "n": 1, "text": named}, listed)
+                self.assertNotIn({"board": "Park the car", "n": 2, "text": unnamed}, drawn)
+                self.assertIn({"board": "Park the car", "n": 2, "text": unnamed}, listed)
 
     # -- what carries none
 

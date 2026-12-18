@@ -83,6 +83,12 @@ The model says what happens in the business's words. Which code does it belongs 
 
 An event entry is an event name, or a one-key map from the name to its data, `{Order rung up: {order: 17}}`. In `stateChange` and `automation` slices, `when` names the slice's command the same way and may be left out. `then` lists events from the slice's own `events`, or is `{error: <text>}`. In a `stateView` slice, `given` names events from the readmodel's `on`, there is no `when`, and `then` is a mapping holding the answer the view gives.
 
+## What an event is
+
+An event is a state change the system records, whatever the storage: an event store, or a row in a table. Only a saved fact is an event. Looking at a page, opening a list or picking something on a screen saves nothing, so it is no event and no command.
+
+Ask of every step "what does the system save here?". When the answer is nothing, the step is a `stateView` slice, a screen and its read model. The choice a person makes there travels as a field of the next command that does save something, and that command's event records it. Picking a drink from the menu is a `stateView` slice showing the drinks. The drink is then a field of Ring up order, and Order rung up records it.
+
 ## Flows
 
 A model whose change runs through more than one process lists them under `flows` in place of `slices`. Each flow has a `name`, an optional `description` and its own `slices`, and `render.py` draws each flow as its own picture. Keep a model to six flows or fewer, since a viewer that shows every flow at once gets crowded beyond that.
@@ -130,11 +136,12 @@ In a workshop the stories live in the workshop, not as `*.story.json` files, and
 
 `title` is what a `step.board` names, `key` is the workshop's id of the story, and each sentence has its number `n` (a whole number from 1) and its `text`. Rule R10 reads titles, numbers and texts from the list, so no story2egn and no domain-storytelling skill are needed. A model written in a workshop always has its story, so every slice must carry a `step`, and a `step` is never removed or renumbered to silence R10.
 
-`render.py --steps` heads each column with the sentence from the list and marks the root `<svg>` of each event model picture with four attributes. The scenario grids get none, and render.py writes them beside every event model picture all the same.
+`render.py --steps` heads each column with the sentence from the list and marks the root `<svg>` of each event model picture with five attributes. The scenario grids get none, and render.py writes them beside every event model picture all the same.
 
 | Attribute | Value |
 |---|---|
 | `data-em-steps` | JSON `[{"board", "n", "text"}]`, the sentences the whole model is drawn against, each once in the order the slices first name it. Every picture of a model carries the same list. |
+| `data-em-story-steps` | JSON `[{"board", "n", "text"}]`, every sentence of every board the model names, exactly as `--steps` gave them when the picture was drawn, in board order then `n` order. Every picture of a model carries the same list. Compare it with `data-em-steps` by `(board, n)`: a sentence whose `(board, n)` is in this list and not in `data-em-steps` existed when the picture was drawn and no slice names it, while one in neither was added after. Two sentences may share a number, and `data-em-steps` joins their texts where this list gives each its own entry. A character XML cannot hold is written as a `\uXXXX` escape inside the JSON, so a reader gets the text back as given. |
 | `data-em-flow` | the flow's id, empty for a `slices` model |
 | `data-em-flow-index` | the flow's place in the YAML from 1, which the file names cannot tell, since they are sorted by flow id |
 | `data-em-flow-count` | how many flows the model has |
@@ -261,6 +268,20 @@ In a sign-in story, sentence 2 sends the request, sentence 3 is the player appro
     events:
       - {name: Player identity received, stream: Accounts}
 ```
+
+## Data from before the story
+
+R6 builds every read model `on` events, so a read model of data that exists before the story starts, such as drinks an admin configured last week, still names events. Do not wire it to whatever event happens to come before it, since that draws an information flow that does not exist. Draw the event that made the data, as it is named in an earlier story or in the setup: a fact such as `Drink added to menu`, in the stream of the system that owns it, so it gets its own lane. The read model is `on` that event, and the slice's story step is the sentence that shows the data.
+
+```yaml
+  - name: Show the menu
+    type: stateView
+    step: {board: Order coffee, n: 1}
+    readmodel: {name: Menu, on: [Drink added to menu], fields: [{name: drink, type: string}]}
+    screen: {name: Menu page, to: Customer, shows: [Drinks]}
+```
+
+Define `Drink added to menu` in the slice of the setup story that records it, in the `Menu` stream. When that story is not part of this model, a slice of its own records it. In a workshop every slice needs a `step`, so the setup story needs a board and a sentence in the workshop first, and the slice links to that sentence. No slice of this story causes it.
 
 ## Published events
 
