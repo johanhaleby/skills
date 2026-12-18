@@ -80,7 +80,9 @@ each model picture's root <svg> (not the scenario grid's) gets five attributes:
                        each once in the order the slices first name it, the same on every picture
   data-em-story-steps  JSON [{"board", "n", "text"}], EVERY sentence of every board the model names, as the
                        --steps list gives them, in board order then `n` order, the same on every picture.
-                       A sentence in it but not in data-em-steps was left out on purpose
+                       Compare with data-em-steps by (board, n): a sentence whose (board, n) is not in
+                       data-em-steps was not drawn. Two sentences may share a number, and data-em-steps
+                       joins their texts where this lists each
   data-em-flow         the flow's id, empty for a `slices` model
   data-em-flow-index   the flow's place in the YAML from 1, not its place in the file names
   data-em-flow-count   how many flows the model has
@@ -210,6 +212,13 @@ def esc(text):
     which an XML parser keeps as written in an attribute where it would turn the literal into a space."""
     clean = XML_BAD.sub("\ufffd", str(text))
     return escape(clean, {'"': "&quot;", "\t": "&#9;", "\n": "&#10;", "\r": "&#13;"})
+
+
+def json_attribute(value):
+    """VALUE as compact JSON text for an attribute, a character XML cannot hold written as a \\u escape so esc
+    leaves it alone and a reader gets the text back as given."""
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return XML_BAD.sub(lambda each: f"\\u{ord(each.group()):04x}", text)
 
 
 def measure(text, size):
@@ -1140,8 +1149,8 @@ def workshop_attributes(m, flow, workshop):
     index = next(i for i, each in enumerate(m.flows(), 1) if each is flow)
     values = (("data-em-flow", "" if m.implicit_flow else flow.id), ("data-em-flow-index", index),
               ("data-em-flow-count", len(m.flows())),
-              ("data-em-steps", json.dumps(drawn, ensure_ascii=False, separators=(",", ":"))),
-              ("data-em-story-steps", json.dumps(story, ensure_ascii=False, separators=(",", ":"))))
+              ("data-em-steps", json_attribute(drawn)),
+              ("data-em-story-steps", json_attribute(story)))
     return "".join(f' {name}="{esc(value)}"' for name, value in values)
 
 

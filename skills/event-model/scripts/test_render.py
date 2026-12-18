@@ -6307,6 +6307,23 @@ class WorkshopStepsRenderTest(RenderCase):
         self.assertEqual(["Driver opens Parking app", "Driver reserves Parking space in Parking app"],
                          [e["text"] for e in listed[:2]])
 
+    def test_xml_invalid_characters_in_sentence_text_come_back_from_both_attributes_as_given(self):
+        named = "Driver takes Ticket\x01 from a￿b Barrier"
+        unnamed = "Driver pays a￿b Fee\x01 at Pay station"
+        park = story("Park the car", named, unnamed, "Driver pays Fee at Pay station")
+
+        pictures = self.render_three_flows([park, self.STORIES[1]])
+
+        self.assertEqual(3, len(pictures))
+        for name, svg in pictures.items():
+            with self.subTest(name):
+                drawn = json.loads(svg.root.get("data-em-steps"))
+                listed = self.story_of(svg)
+                self.assertIn({"board": "Park the car", "n": 1, "text": named}, drawn)
+                self.assertIn({"board": "Park the car", "n": 1, "text": named}, listed)
+                self.assertNotIn({"board": "Park the car", "n": 2, "text": unnamed}, drawn)
+                self.assertIn({"board": "Park the car", "n": 2, "text": unnamed}, listed)
+
     # -- what carries none
 
     def test_the_scenario_grids_of_a_flows_model_carry_no_data_em_attribute(self):

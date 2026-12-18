@@ -141,7 +141,7 @@ In a workshop the stories live in the workshop, not as `*.story.json` files, and
 | Attribute | Value |
 |---|---|
 | `data-em-steps` | JSON `[{"board", "n", "text"}]`, the sentences the whole model is drawn against, each once in the order the slices first name it. Every picture of a model carries the same list. |
-| `data-em-story-steps` | JSON `[{"board", "n", "text"}]`, every sentence of every board the model names, exactly as `--steps` gave them when the picture was drawn, in board order then `n` order. Every picture of a model carries the same list. A sentence listed here and not in `data-em-steps` was left out of the model on purpose, so a reader that finds a sentence in neither, later, knows it was added after the drawing. |
+| `data-em-story-steps` | JSON `[{"board", "n", "text"}]`, every sentence of every board the model names, exactly as `--steps` gave them when the picture was drawn, in board order then `n` order. Every picture of a model carries the same list. Compare it with `data-em-steps` by `(board, n)`: a sentence whose `(board, n)` is in this list and not in `data-em-steps` existed when the picture was drawn and no slice names it, while one in neither was added after. Two sentences may share a number, and `data-em-steps` joins their texts where this list gives each its own entry. A character XML cannot hold is written as a `\uXXXX` escape inside the JSON, so a reader gets the text back as given. |
 | `data-em-flow` | the flow's id, empty for a `slices` model |
 | `data-em-flow-index` | the flow's place in the YAML from 1, which the file names cannot tell, since they are sorted by flow id |
 | `data-em-flow-count` | how many flows the model has |
@@ -281,7 +281,7 @@ R6 builds every read model `on` events, so a read model of data that exists befo
     screen: {name: Menu page, to: Customer, shows: [Drinks]}
 ```
 
-Define `Drink added to menu` in the slice of the setup story that records it, in the `Menu` stream. When that story is not part of this model, a slice of its own records it. No slice of this story causes it.
+Define `Drink added to menu` in the slice of the setup story that records it, in the `Menu` stream. When that story is not part of this model, a slice of its own records it. In a workshop every slice needs a `step`, so the setup story needs a board and a sentence in the workshop first, and the slice links to that sentence. No slice of this story causes it.
 
 ## Published events
 
