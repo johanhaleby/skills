@@ -4,14 +4,26 @@
 eventmodel: 1
 title: Order coffee
 description: The counter once the till records orders as events.
+before:
+  - name: Drink added to menu
+    stream: Menu
+    fields:
+      - {name: drink, type: string}
+      - {name: price, type: decimal}
 slices:
-  - name: Ring up the order
-    type: stateChange
-    step: {board: Order coffee, n: 2}
+  - name: Menu on the till
+    type: stateView
+    readmodel: {name: Menu, on: [Drink added to menu]}
     screen:
       name: Till
       to: Barista
+      shows: [Menu]
       asks: [Drink, Size]
+
+  - name: Ring up the order
+    type: stateChange
+    step: {board: Order coffee, n: 2}
+    screen: Till
     command:
       name: Ring up order
       fields:

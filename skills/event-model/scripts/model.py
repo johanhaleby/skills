@@ -53,7 +53,7 @@ ELEMENT_KEYS = {
     "readmodel": (("name", "on"), ("fields",)),
     "automation": (("name",), ("on", "schedule", "wait")),
 }
-TOP_KEYS = (("eventmodel", "title"), ("slices", "flows", "description"))
+TOP_KEYS = (("eventmodel", "title"), ("slices", "flows", "description", "before"))
 FLOW_KEYS = (("name", "slices"), ("description",))
 # flow ids that would give a picture the file name of a scenario grid or a story board (derive.py BOARD_SUFFIXES)
 RESERVED_FLOW_IDS = ("scenarios", "board", "egn")
@@ -583,6 +583,7 @@ class _Validator:
         self.workshop = steps
         self.findings = []
         self.defs = {kind: {} for kind in KINDS}   # name -> (slice index, slice label, definition)
+        self.before = set()
         self.ids = {}                                # namespace -> id -> spelling
         self.refs = []
         self.slices = []
@@ -709,6 +710,8 @@ class _Validator:
                 self.words(title, self.at(data, "title", "title"))
         if "description" in data:
             self.text(data, "description", "description", "description")
+        if "before" in data:
+            self.before_events(data)
         if "slices" in data and "flows" in data:
             self.add("R1", self.at(data, "flows", "flows"), "the top level has both `slices` and `flows`",
                      "Keep `slices` for a model of one flow, or move those slices into a flow under `flows`")
@@ -735,6 +738,22 @@ class _Validator:
         self.stories()
         self.placeholders(data)
         return self.findings
+
+    def before_events(self, data):
+        events = data["before"]
+        if not isinstance(events, list):
+            self.add("R1", self.at(data, "before", "before"), f"`before` is {_what(events)}, not a list",
+                     "Write `before` as a list of events")
+            return
+        for i, event in enumerate(events):
+            label = f"before[{i + 1}]"
+            if not isinstance(event, dict):
+                self.add("R1", self.at(events, i, label), f"{label} is {_what(event)}, not a mapping",
+                         "Write each event with `name` and `stream`")
+                continue
+            name = self.element("event", event, None, label)
+            if name:
+                self.before.add(name)
 
     # -- flows
 
@@ -867,6 +886,10 @@ class _Validator:
             if not value.strip():
                 self.add("R3", where, f"the {kind} name is empty", f"Write the {kind}'s name or define it here")
                 return None
+            if kind == "event" and value in self.before:
+                self.add("R4", where, f"the event `{value}` is in `before` and a slice records it",
+                         f"Move the definition of `{value}` from `before` to the slice that records it")
+                return None
             timeline = slot == "readmodel" and sl.type == "automation"
             self.refs.append(_Ref(kind, value, sl.index, where, timeline=timeline, slot=True))
             return value
@@ -886,12 +909,19 @@ class _Validator:
             name = self.text(m, "name", f"{label}.name", f"{kind} name")
         if name:
             first = self.defs[kind].get(name)
-            fix = "Define it once and refer to it by name in other slices"
-            problem = f"the {kind} `{name}` is defined twice, here and in {first[1]}" if first else ""
-            self.identity(f"element:{kind}", name, self.at(m, "name", label), kind,
-                          ("R5", problem, fix) if first else None)
+            where = self.at(m, "name", label)
+            duplicate = None
+            if first:
+                problem = f"the {kind} `{name}` is defined twice, here and in {first[1]}"
+                if sl is None:
+                    duplicate = ("R4", problem, "List each event once in `before`")
+                elif kind == "event" and name in self.before:
+                    duplicate = ("R4", problem, f"Remove `{name}` from `before` once a slice records it")
+                else:
+                    duplicate = ("R5", problem, "Define it once and refer to it by name in other slices")
+            self.identity(f"element:{kind}", name, where, kind, duplicate)
             if not first:
-                self.defs[kind][name] = (sl.index, sl.label, m)
+                self.defs[kind][name] = (-1, label, m) if sl is None else (sl.index, sl.label, m)
                 self.words(name, self.at(m, "name", label))
         getattr(self, f"_{kind}")(m, sl, label)
         if "fields" in m:
@@ -1319,7 +1349,7 @@ class _Validator:
             name = self.entry(item, item_where, f"then entry {j + 1}")
             if name:
                 spelled.append(name)
-            if name and events is not None and name not in events:
+            if name and events is not None and name not in events and name not in self.before:
                 self.add("R9", item_where, f"`{name}` is not one of this slice's events",
                          f"Name one of {_quoted(events)}")
         repeats = sorted({n for n in spelled if spelled.count(n) > 1})
@@ -1536,6 +1566,8 @@ class Model:
         self.implicit_flow = "flows" not in data
         self.slices = [raw for flow in self._flows for raw in flow.slices]
         self.elements = {kind: {} for kind in KINDS}
+        self.before = {event["name"]: event for event in data.get("before", [])}
+        self.elements["event"].update(self.before)
         for raw in self.slices:
             for slot in ALL_SLOTS:
                 value = raw.get(slot)

@@ -551,7 +551,9 @@ class Builder:
             links += [Link(cmd, e) for e in events]
         self.defined.update(((c.kind, c.name), c) for c in cells if not c.ref)
         for c in cells:
-            if c.ref and c.kind == "event":
+            if c.kind == "event" and c.name in self.m.before:
+                self.defined[("event", c.name)] = c
+            elif c.ref and c.kind == "event":
                 self.echoes.setdefault(c.name, []).append(c)
         self.done.update(n for each in (raw, then) if each for n in recorded_names(each))
         return cells, links
@@ -1069,7 +1071,7 @@ def title_label(c):
     return EVENT_LABEL[c.look] if c.look in BADGE_LETTER else KINDS_LABEL[c.kind]
 
 
-def draw_legend(y, present, has_ref, looks=None):
+def draw_legend(y, present, has_ref, looks=None, has_before=False):
     """One swatch and label per kind present. `looks`, the looks of the events a picture draws, turns the
     Event row into one row per look, domain, integration and made up in that order, and keeps the plain
     Event row only for an event drawn without a look."""
@@ -1087,6 +1089,8 @@ def draw_legend(y, present, has_ref, looks=None):
             items.append((f"em-{k}", KINDS_LABEL[k], None))
     if has_ref:
         items.append(("em-key-ref em-ref", "Named here, defined in another slice", None))
+    if has_before:
+        items.append(("em-key-ref em-ref", "Recorded before this story", None))
     out, x = [], 12
     for cls, label, look in items:
         out.append(f'<rect class="{cls}" x="{x}" y="{y}" width="20" height="12" rx="2"/>')
@@ -1274,9 +1278,10 @@ def render_svg(m, flow, stories_dir, workshop=None):
     crossed = crossings_by_slice(cols)
 
     present = {c.kind for col in cols for c in col.cells}
-    has_ref = any(c.ref for col in cols for c in col.cells)
+    refs = {(c.kind, c.name) for col in cols for c in col.cells if c.ref}
+    prior = {("event", name) for name in m.before}
     looks = {c.look for col in cols for c in col.cells if c.kind == "event"}
-    legend, legend_w = draw_legend(lanes_bottom + 22, present, has_ref, looks)
+    legend, legend_w = draw_legend(lanes_bottom + 22, present, bool(refs - prior), looks, bool(refs & prior))
     total_w = max(total_w, legend_w)
     total_h = lanes_bottom + 40
 

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1168 832" role="group" aria-labelledby="order-coffee-title order-coffee-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1228 940" role="group" aria-labelledby="order-coffee-title order-coffee-desc">
 <title id="order-coffee-title">Order coffee</title>
-<desc id="order-coffee-desc">The counter once the till records orders as events. Event model with 4 slices in 6 lanes: Barista, Customer, Automations, Commands and views, Orders, Payments.</desc>
+<desc id="order-coffee-desc">The counter once the till records orders as events. Event model with 5 slices in 7 lanes: Barista, Customer, Automations, Commands and views, Menu, Orders, Payments.</desc>
 <defs><marker id="order-coffee-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="em-arrow" d="M0 0L8 4L0 8z"/></marker></defs>
 <style>
 .em-bg{fill:var(--surface,#fcfcfb)}
@@ -45,143 +45,165 @@
 :root[data-theme="dark"] .em-bg{fill:var(--surface,#1a1a19)}:root[data-theme="dark"] .em-lane-a{fill:var(--surface,#1a1a19)}:root[data-theme="dark"] .em-lane-b{fill:var(--panel-2,#2b2b29)}:root[data-theme="dark"] .em-sep{stroke:var(--line,#3a3a37)}:root[data-theme="dark"] .em-event{fill:var(--em-event-fill,#4A2F0F);stroke:var(--em-event-line,#F0A24A)}:root[data-theme="dark"] .em-event-made{fill:var(--em-event-made-fill,#2E2416)}:root[data-theme="dark"] .em-event-band{fill:var(--em-event-line,#F0A24A)}:root[data-theme="dark"] .em-badge{fill:var(--panel,#222221);stroke:var(--em-event-line,#F0A24A)}:root[data-theme="dark"] .em-badge-text{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-readmodel{fill:var(--em-readmodel-fill,#113A1F);stroke:var(--em-readmodel-line,#5FCF7C)}:root[data-theme="dark"] .em-command{fill:var(--em-command-fill,#10304F);stroke:var(--em-command-line,#6FB3FF)}:root[data-theme="dark"] .em-automation{fill:var(--em-automation-fill,#2D1F4A);stroke:var(--em-automation-line,#B48CF5)}:root[data-theme="dark"] .em-automation-ring{stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-error{fill:var(--panel,#222221);stroke:var(--ink,#ffffff)}:root[data-theme="dark"] .em-screen{fill:var(--em-paper,#34342f);stroke:var(--line,#3a3a37)}:root[data-theme="dark"] .em-key-ref{fill:var(--panel,#222221);stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-wf-title{fill:var(--em-chrome,#262624)}:root[data-theme="dark"] .em-wf-dot{fill:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-wf-address{fill:var(--em-paper,#34342f);stroke:var(--line,#3a3a37)}:root[data-theme="dark"] .em-wf-placeholder{fill:var(--em-placeholder,#4c4c47)}:root[data-theme="dark"] .em-wf-input{fill:var(--panel,#222221);stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-wf-button{fill:var(--em-button-fill,#2a6dc9)}:root[data-theme="dark"] .em-edge{stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-arrow{fill:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-gear{fill:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-timeline{stroke:var(--ink-3,#96958c)}:root[data-theme="dark"] .em-name{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-head{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-lane-label{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-sub{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-note{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-wf-heading{fill:var(--ink,#ffffff)}:root[data-theme="dark"] .em-wf-url{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-wf-text{fill:var(--ink-2,#c3c2b7)}:root[data-theme="dark"] .em-wf-label{fill:var(--ink-2,#c3c2b7)}
 </style>
 <g class="em-flow" data-name="Order coffee">
-<rect class="em-bg" x="0" y="0" width="1168" height="832"/>
-<rect class="em-lane-a" x="0" y="66" width="1168" height="204"/>
-<rect class="em-lane-b" x="0" y="270" width="1168" height="152"/>
-<rect class="em-lane-a" x="0" y="422" width="1168" height="76"/>
-<rect class="em-lane-b" x="0" y="526" width="1168" height="128"/>
-<rect class="em-lane-a" x="0" y="654" width="1168" height="58"/>
-<rect class="em-lane-b" x="0" y="712" width="1168" height="58"/>
-<line class="em-sep" x1="124" y1="0" x2="124" y2="792"/>
-<line class="em-sep" x1="492" y1="0" x2="492" y2="792"/>
-<line class="em-sep" x1="890" y1="0" x2="890" y2="792"/>
-<line class="em-sep" x1="0" y1="66" x2="1168" y2="66"/>
+<rect class="em-bg" x="0" y="0" width="1228" height="940"/>
+<rect class="em-lane-a" x="0" y="66" width="1228" height="236"/>
+<rect class="em-lane-b" x="0" y="302" width="1228" height="152"/>
+<rect class="em-lane-a" x="0" y="454" width="1228" height="76"/>
+<rect class="em-lane-b" x="0" y="558" width="1228" height="128"/>
+<rect class="em-lane-a" x="0" y="686" width="1228" height="76"/>
+<rect class="em-lane-b" x="0" y="762" width="1228" height="58"/>
+<rect class="em-lane-a" x="0" y="820" width="1228" height="58"/>
+<line class="em-sep" x1="124" y1="0" x2="124" y2="900"/>
+<line class="em-sep" x1="552" y1="0" x2="552" y2="900"/>
+<line class="em-sep" x1="950" y1="0" x2="950" y2="900"/>
+<line class="em-sep" x1="0" y1="66" x2="1228" y2="66"/>
 <text class="em-head" x="8" y="22">Order coffee</text>
-<text class="em-head" x="132" y="22">Ring up the order</text>
-<text class="em-note" x="132" y="37">2. Barista rings up Order in Point of sale</text>
-<text class="em-head" x="500" y="22">Amount due on the terminal</text>
-<text class="em-head" x="500" y="40">Pay by card</text>
-<text class="em-note" x="500" y="55">3. Customer taps Card on Point of sale</text>
-<text class="em-head" x="898" y="22">Print the receipt</text>
-<text class="em-note" x="898" y="37">4. Point of sale prints Receipt for</text>
-<text class="em-note" x="898" y="51">Customer</text>
-<text class="em-lane-label" x="8" y="173">Barista</text>
-<text class="em-lane-label" x="8" y="351">Customer</text>
-<text class="em-lane-label" x="8" y="465">Automations</text>
-<text class="em-lane-label" x="8" y="586">Commands and</text>
-<text class="em-lane-label" x="8" y="604">views</text>
-<text class="em-lane-label" x="8" y="688">Orders</text>
-<text class="em-lane-label" x="8" y="746">Payments</text>
-<text class="em-lane-label" x="8" y="517">Time</text>
-<line class="em-timeline" x1="132" y1="512" x2="1160" y2="512" marker-end="url(#order-coffee-arrow)"/>
+<text class="em-head" x="132" y="22">Menu on the till</text>
+<text class="em-head" x="132" y="40">Ring up the order</text>
+<text class="em-note" x="132" y="55">2. Barista rings up Order in Point of sale</text>
+<text class="em-head" x="560" y="22">Amount due on the terminal</text>
+<text class="em-head" x="560" y="40">Pay by card</text>
+<text class="em-note" x="560" y="55">3. Customer taps Card on Point of sale</text>
+<text class="em-head" x="958" y="22">Print the receipt</text>
+<text class="em-note" x="958" y="37">4. Point of sale prints Receipt for</text>
+<text class="em-note" x="958" y="51">Customer</text>
+<text class="em-lane-label" x="8" y="189">Barista</text>
+<text class="em-lane-label" x="8" y="383">Customer</text>
+<text class="em-lane-label" x="8" y="497">Automations</text>
+<text class="em-lane-label" x="8" y="618">Commands and</text>
+<text class="em-lane-label" x="8" y="636">views</text>
+<text class="em-lane-label" x="8" y="729">Menu</text>
+<text class="em-lane-label" x="8" y="796">Orders</text>
+<text class="em-lane-label" x="8" y="854">Payments</text>
+<text class="em-lane-label" x="8" y="549">Time</text>
+<line class="em-timeline" x1="132" y1="544" x2="1220" y2="544" marker-end="url(#order-coffee-arrow)"/>
 <g class="em-slice">
+<g class="em-el" data-element="event:Drink added to menu" role="button" tabindex="0" aria-labelledby="order-coffee-e1-title">
+<title id="order-coffee-e1-title">Event: Drink added to menu</title>
+<rect class="em-event em-event-made em-ref" x="142" y="698" width="150" height="52" rx="4"/>
+<text class="em-name" x="150" y="720">Drink added to</text>
+<text class="em-name" x="150" y="738">menu</text>
+</g>
+<g class="em-el" data-element="readmodel:Menu" role="button" tabindex="0" aria-labelledby="order-coffee-e2-title">
+<title id="order-coffee-e2-title">Read model: Menu</title>
+<rect class="em-readmodel" x="172" y="579" width="150" height="34" rx="4"/>
+<text class="em-name" x="180" y="601">Menu</text>
+</g>
 <g class="em-el" data-element="screen:Till" role="button" tabindex="0" aria-labelledby="order-coffee-s1-title">
 <title id="order-coffee-s1-title">Screen: Till</title>
-<rect class="em-screen" x="142" y="78" width="300" height="180" rx="4"/>
-<rect class="em-wf-title" x="143" y="79" width="298" height="23" rx="3"/>
-<circle class="em-wf-dot" cx="153" cy="90" r="3"/>
-<circle class="em-wf-dot" cx="162" cy="90" r="3"/>
-<circle class="em-wf-dot" cx="171" cy="90" r="3"/>
-<rect class="em-wf-address" x="180" y="83" width="254" height="14" rx="7"/>
-<text class="em-wf-url" x="187" y="94">till</text>
-<text class="em-wf-heading" x="150" y="126">Till</text>
-<text class="em-wf-label" x="150" y="149">Drink</text>
-<rect class="em-wf-input" x="150" y="154" width="284" height="18" rx="3"/>
-<text class="em-wf-label" x="150" y="191">Size</text>
-<rect class="em-wf-input" x="150" y="196" width="284" height="18" rx="3"/>
-<rect class="em-wf-button" x="304" y="222" width="130" height="28" rx="4"/>
-<text class="em-wf-btn" x="316" y="241">Ring up order</text>
+<rect class="em-screen" x="202" y="78" width="300" height="212" rx="4"/>
+<rect class="em-wf-title" x="203" y="79" width="298" height="23" rx="3"/>
+<circle class="em-wf-dot" cx="213" cy="90" r="3"/>
+<circle class="em-wf-dot" cx="222" cy="90" r="3"/>
+<circle class="em-wf-dot" cx="231" cy="90" r="3"/>
+<rect class="em-wf-address" x="240" y="83" width="254" height="14" rx="7"/>
+<text class="em-wf-url" x="247" y="94">till</text>
+<text class="em-wf-heading" x="210" y="126">Till</text>
+<text class="em-wf-text" x="210" y="149">Menu</text>
+<rect class="em-wf-placeholder" x="210" y="155" width="48" height="7" rx="3.5"/>
+<text class="em-wf-label" x="210" y="181">Drink</text>
+<rect class="em-wf-input" x="210" y="186" width="284" height="18" rx="3"/>
+<text class="em-wf-label" x="210" y="223">Size</text>
+<rect class="em-wf-input" x="210" y="228" width="284" height="18" rx="3"/>
+<rect class="em-wf-button" x="364" y="254" width="130" height="28" rx="4"/>
+<text class="em-wf-btn" x="376" y="273">Ring up order</text>
 </g>
-<g class="em-el" data-element="command:Ring up order" role="button" tabindex="0" aria-labelledby="order-coffee-e1-title">
-<title id="order-coffee-e1-title">Command: Ring up order</title>
-<rect class="em-command" x="292" y="573" width="150" height="34" rx="4"/>
-<text class="em-name" x="300" y="595">Ring up order</text>
-</g>
-<g class="em-el" data-element="event:Order rung up" role="button" tabindex="0" aria-labelledby="order-coffee-e2-title">
-<title id="order-coffee-e2-title">Event: Order rung up</title>
-<rect class="em-event em-event-made" x="322" y="666" width="150" height="34" rx="4"/>
-<text class="em-name" x="330" y="688">Order rung up</text>
-</g>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M312 250L312 573"/>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M337 607L337 666"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M187 698L187 613"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M217 579L217 290"/>
 </g>
 <g class="em-slice">
-<g class="em-el" data-element="readmodel:Amount due" role="button" tabindex="0" aria-labelledby="order-coffee-e3-title">
-<title id="order-coffee-e3-title">Read model: Amount due</title>
-<rect class="em-readmodel" x="510" y="547" width="150" height="34" rx="4"/>
-<text class="em-name" x="518" y="569">Amount due</text>
+<g class="em-el" data-element="command:Ring up order" role="button" tabindex="0" aria-labelledby="order-coffee-e3-title">
+<title id="order-coffee-e3-title">Command: Ring up order</title>
+<rect class="em-command" x="352" y="631" width="150" height="34" rx="4"/>
+<text class="em-name" x="360" y="653">Ring up order</text>
+</g>
+<g class="em-el" data-element="event:Order rung up" role="button" tabindex="0" aria-labelledby="order-coffee-e4-title">
+<title id="order-coffee-e4-title">Event: Order rung up</title>
+<rect class="em-event em-event-made" x="382" y="774" width="150" height="34" rx="4"/>
+<text class="em-name" x="390" y="796">Order rung up</text>
+</g>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M372 282L372 631"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M397 665L397 774"/>
+</g>
+<g class="em-slice">
+<g class="em-el" data-element="readmodel:Amount due" role="button" tabindex="0" aria-labelledby="order-coffee-e5-title">
+<title id="order-coffee-e5-title">Read model: Amount due</title>
+<rect class="em-readmodel" x="570" y="579" width="150" height="34" rx="4"/>
+<text class="em-name" x="578" y="601">Amount due</text>
 </g>
 <g class="em-el" data-element="screen:Card terminal" role="button" tabindex="0" aria-labelledby="order-coffee-s2-title">
 <title id="order-coffee-s2-title">Screen: Card terminal</title>
-<rect class="em-screen" x="540" y="282" width="300" height="128" rx="4"/>
-<rect class="em-wf-title" x="541" y="283" width="298" height="23" rx="3"/>
-<circle class="em-wf-dot" cx="551" cy="294" r="3"/>
-<circle class="em-wf-dot" cx="560" cy="294" r="3"/>
-<circle class="em-wf-dot" cx="569" cy="294" r="3"/>
-<rect class="em-wf-address" x="578" y="287" width="254" height="14" rx="7"/>
-<text class="em-wf-url" x="585" y="298">card-terminal</text>
-<text class="em-wf-heading" x="548" y="330">Card terminal</text>
-<text class="em-wf-text" x="548" y="353">Amount due</text>
-<rect class="em-wf-placeholder" x="548" y="359" width="50" height="7" rx="3.5"/>
-<rect class="em-wf-button" x="726" y="374" width="106" height="28" rx="4"/>
-<text class="em-wf-btn" x="738" y="393">Tap to pay</text>
+<rect class="em-screen" x="600" y="314" width="300" height="128" rx="4"/>
+<rect class="em-wf-title" x="601" y="315" width="298" height="23" rx="3"/>
+<circle class="em-wf-dot" cx="611" cy="326" r="3"/>
+<circle class="em-wf-dot" cx="620" cy="326" r="3"/>
+<circle class="em-wf-dot" cx="629" cy="326" r="3"/>
+<rect class="em-wf-address" x="638" y="319" width="254" height="14" rx="7"/>
+<text class="em-wf-url" x="645" y="330">card-terminal</text>
+<text class="em-wf-heading" x="608" y="362">Card terminal</text>
+<text class="em-wf-text" x="608" y="385">Amount due</text>
+<rect class="em-wf-placeholder" x="608" y="391" width="50" height="7" rx="3.5"/>
+<rect class="em-wf-button" x="786" y="406" width="106" height="28" rx="4"/>
+<text class="em-wf-btn" x="798" y="425">Tap to pay</text>
 </g>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M555 547L555 410"/>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M457 700L457 778L525 778L525 581"/>
-</g>
-<g class="em-slice">
-<g class="em-el" data-element="command:Pay order" role="button" tabindex="0" aria-labelledby="order-coffee-e4-title">
-<title id="order-coffee-e4-title">Command: Pay order</title>
-<rect class="em-command" x="690" y="599" width="150" height="34" rx="4"/>
-<text class="em-name" x="698" y="621">Pay order</text>
-</g>
-<g class="em-el" data-element="event:Order paid" role="button" tabindex="0" aria-labelledby="order-coffee-e5-title">
-<title id="order-coffee-e5-title">Event: Order paid</title>
-<rect class="em-event em-event-made" x="720" y="724" width="150" height="34" rx="4"/>
-<text class="em-name" x="728" y="746">Order paid</text>
-</g>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M734 402L734 599"/>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M735 633L735 724"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M615 579L615 442"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M517 808L517 886L585 886L585 613"/>
 </g>
 <g class="em-slice">
-<g class="em-el" data-element="readmodel:Receipts to print" role="button" tabindex="0" aria-labelledby="order-coffee-e6-title">
-<title id="order-coffee-e6-title">Read model: Receipts to print</title>
-<rect class="em-readmodel" x="908" y="590" width="150" height="52" rx="4"/>
-<text class="em-name" x="916" y="612">Receipts to</text>
-<text class="em-name" x="916" y="630">print</text>
+<g class="em-el" data-element="command:Pay order" role="button" tabindex="0" aria-labelledby="order-coffee-e6-title">
+<title id="order-coffee-e6-title">Command: Pay order</title>
+<rect class="em-command" x="750" y="631" width="150" height="34" rx="4"/>
+<text class="em-name" x="758" y="653">Pay order</text>
 </g>
-<g class="em-el" data-element="automation:Receipt printer" role="button" tabindex="0" aria-labelledby="order-coffee-e7-title">
-<title id="order-coffee-e7-title">Automation (processor): Receipt printer</title>
-<rect class="em-automation" x="938" y="434" width="150" height="52" rx="4"/>
-<text class="em-name" x="974" y="456">Receipt</text>
-<text class="em-name" x="974" y="474">printer</text>
-<path class="em-gear" d="M964.6 448.7L967.8 448.9L967.8 453.1L964.6 453.3L964 454.7L966.1 457.2L963.2 460.1L960.7 458L959.3 458.6L959.1 461.8L954.9 461.8L954.7 458.6L953.3 458L950.8 460.1L947.9 457.2L950 454.7L949.4 453.3L946.2 453.1L946.2 448.9L949.4 448.7L950 447.3L947.9 444.8L950.8 441.9L953.3 444L954.7 443.4L954.9 440.2L959.1 440.2L959.3 443.4L960.7 444L963.2 441.9L966.1 444.8L964 447.3ZM960.7 451A3.74 3.74 0 1 0 953.3 451A3.74 3.74 0 1 0 960.7 451Z"/>
-<path class="em-automation-ring" fill="none" d="M942 437H1084A1 1 0 0 1 1085 438V482A1 1 0 0 1 1084 483H942A1 1 0 0 1 941 482V438A1 1 0 0 1 942 437Z"/>
+<g class="em-el" data-element="event:Order paid" role="button" tabindex="0" aria-labelledby="order-coffee-e7-title">
+<title id="order-coffee-e7-title">Event: Order paid</title>
+<rect class="em-event em-event-made" x="780" y="832" width="150" height="34" rx="4"/>
+<text class="em-name" x="788" y="854">Order paid</text>
 </g>
-<g class="em-el" data-element="command:Print receipt" role="button" tabindex="0" aria-labelledby="order-coffee-e8-title">
-<title id="order-coffee-e8-title">Command: Print receipt</title>
-<rect class="em-command" x="968" y="538" width="150" height="34" rx="4"/>
-<text class="em-name" x="976" y="560">Print receipt</text>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M794 434L794 631"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M795 665L795 832"/>
 </g>
-<g class="em-el" data-element="event:Receipt printed" role="button" tabindex="0" aria-labelledby="order-coffee-e9-title">
-<title id="order-coffee-e9-title">Event: Receipt printed</title>
-<rect class="em-event em-event-made" x="998" y="724" width="150" height="34" rx="4"/>
-<text class="em-name" x="1006" y="746">Receipt printed</text>
+<g class="em-slice">
+<g class="em-el" data-element="readmodel:Receipts to print" role="button" tabindex="0" aria-labelledby="order-coffee-e8-title">
+<title id="order-coffee-e8-title">Read model: Receipts to print</title>
+<rect class="em-readmodel" x="968" y="622" width="150" height="52" rx="4"/>
+<text class="em-name" x="976" y="644">Receipts to</text>
+<text class="em-name" x="976" y="662">print</text>
 </g>
-<path class="em-edge em-edge-reads" fill="none" marker-end="url(#order-coffee-arrow)" d="M953 590L953 486"/>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M983 486L983 538"/>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M1103 572L1103 724"/>
-<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M855 758L855 784L923 784L923 642"/>
+<g class="em-el" data-element="automation:Receipt printer" role="button" tabindex="0" aria-labelledby="order-coffee-e9-title">
+<title id="order-coffee-e9-title">Automation (processor): Receipt printer</title>
+<rect class="em-automation" x="998" y="466" width="150" height="52" rx="4"/>
+<text class="em-name" x="1034" y="488">Receipt</text>
+<text class="em-name" x="1034" y="506">printer</text>
+<path class="em-gear" d="M1024.6 480.7L1027.8 480.9L1027.8 485.1L1024.6 485.3L1024 486.7L1026.1 489.2L1023.2 492.1L1020.7 490L1019.3 490.6L1019.1 493.8L1014.9 493.8L1014.7 490.6L1013.3 490L1010.8 492.1L1007.9 489.2L1010 486.7L1009.4 485.3L1006.2 485.1L1006.2 480.9L1009.4 480.7L1010 479.3L1007.9 476.8L1010.8 473.9L1013.3 476L1014.7 475.4L1014.9 472.2L1019.1 472.2L1019.3 475.4L1020.7 476L1023.2 473.9L1026.1 476.8L1024 479.3ZM1020.7 483A3.74 3.74 0 1 0 1013.3 483A3.74 3.74 0 1 0 1020.7 483Z"/>
+<path class="em-automation-ring" fill="none" d="M1002 469H1144A1 1 0 0 1 1145 470V514A1 1 0 0 1 1144 515H1002A1 1 0 0 1 1001 514V470A1 1 0 0 1 1002 469Z"/>
 </g>
-<rect class="em-screen" x="12" y="814" width="20" height="12" rx="2"/>
-<text class="em-note" x="38" y="824">Screen</text>
-<rect class="em-command" x="101" y="814" width="20" height="12" rx="2"/>
-<text class="em-note" x="127" y="824">Command</text>
-<rect class="em-event em-event-made" x="197" y="814" width="20" height="12" rx="2"/>
-<text class="em-note" x="223" y="824">Event named only in this model</text>
-<rect class="em-readmodel" x="444" y="814" width="20" height="12" rx="2"/>
-<text class="em-note" x="470" y="824">Read model</text>
-<rect class="em-automation" x="559" y="814" width="20" height="12" rx="2"/>
-<text class="em-note" x="585" y="824">Automation (processor)</text>
+<g class="em-el" data-element="command:Print receipt" role="button" tabindex="0" aria-labelledby="order-coffee-e10-title">
+<title id="order-coffee-e10-title">Command: Print receipt</title>
+<rect class="em-command" x="1028" y="570" width="150" height="34" rx="4"/>
+<text class="em-name" x="1036" y="592">Print receipt</text>
+</g>
+<g class="em-el" data-element="event:Receipt printed" role="button" tabindex="0" aria-labelledby="order-coffee-e11-title">
+<title id="order-coffee-e11-title">Event: Receipt printed</title>
+<rect class="em-event em-event-made" x="1058" y="832" width="150" height="34" rx="4"/>
+<text class="em-name" x="1066" y="854">Receipt printed</text>
+</g>
+<path class="em-edge em-edge-reads" fill="none" marker-end="url(#order-coffee-arrow)" d="M1013 622L1013 518"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M1043 518L1043 570"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M1163 604L1163 832"/>
+<path class="em-edge" fill="none" marker-end="url(#order-coffee-arrow)" d="M915 866L915 892L983 892L983 674"/>
+</g>
+<rect class="em-screen" x="12" y="922" width="20" height="12" rx="2"/>
+<text class="em-note" x="38" y="932">Screen</text>
+<rect class="em-command" x="101" y="922" width="20" height="12" rx="2"/>
+<text class="em-note" x="127" y="932">Command</text>
+<rect class="em-event em-event-made" x="197" y="922" width="20" height="12" rx="2"/>
+<text class="em-note" x="223" y="932">Event named only in this model</text>
+<rect class="em-readmodel" x="444" y="922" width="20" height="12" rx="2"/>
+<text class="em-note" x="470" y="932">Read model</text>
+<rect class="em-automation" x="559" y="922" width="20" height="12" rx="2"/>
+<text class="em-note" x="585" y="932">Automation (processor)</text>
+<rect class="em-key-ref em-ref" x="754" y="922" width="20" height="12" rx="2"/>
+<text class="em-note" x="780" y="932">Recorded before this story</text>
 </g>
 </svg>

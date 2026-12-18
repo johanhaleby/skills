@@ -11,11 +11,17 @@ This is `examples/order-coffee.eventmodel.yml` cut down. It links to the domain 
 ```yaml
 eventmodel: 1
 title: Order coffee
+before:
+  - {name: Drink added to menu, stream: Menu}
 slices:
+  - name: Menu on the till
+    type: stateView
+    readmodel: {name: Menu, on: [Drink added to menu]}
+    screen: {name: Till, to: Barista, shows: [Menu], asks: [Drink, Size]}
   - name: Ring up the order
     type: stateChange
     step: {board: Order coffee, n: 2}
-    screen: {name: Till, to: Barista, shows: [Menu], asks: [Drink, Size]}
+    screen: Till
     command: {name: Ring up order}
     events:
       - {name: Order rung up, stream: Orders}
@@ -49,9 +55,9 @@ slices:
       - {name: Receipt printed, stream: Payments}
 ```
 
-`screen: Card terminal` in the third slice is a reference. The screen is defined once, in the slice that introduces it, and named everywhere else.
+`screen: Card terminal` in the fourth slice is a reference. The screen is defined once, in the slice that introduces it, and named everywhere else.
 
-The second and third slices are the usual way a person decides something. Amount due fills the Card terminal, the customer reads it and taps to pay. The view and the command stay two slices, since each is one decision with its own scenarios, and the picture draws them in one column with one page between them, as Screens describes.
+The third and fourth slices are the usual way a person decides something. Amount due fills the Card terminal, the customer reads it and taps to pay. The view and the command stay two slices, since each is one decision with its own scenarios, and the picture draws them in one column with one page between them, as Screens describes.
 
 ## Grammar
 
@@ -59,7 +65,7 @@ Every mapping takes only the keys below. Required keys are in bold.
 
 | Where | Keys |
 |---|---|
-| top level | **`eventmodel`** (`1`), **`title`**, `description`, and exactly one of **`slices`** (at least one) and **`flows`** (at least one) |
+| top level | **`eventmodel`** (`1`), **`title`**, `description`, `before` (list of event definitions), and exactly one of **`slices`** (at least one) and **`flows`** (at least one) |
 | flow | **`name`** (unique), `description`, **`slices`** (at least one) |
 | every slice | **`name`** (unique in the file), **`type`**, `step`, `scenarios` |
 | `stateChange` slice | **`screen`**, **`command`**, **`events`**, `action` (the words on the screen's button) |
@@ -68,7 +74,7 @@ Every mapping takes only the keys below. Required keys are in bold.
 | `step` | **`board`** (a story title), **`n`** (a sentence number from 1) |
 | screen | **`name`**, **`to`** (the actor using it), `shows`, `asks` (lists of text) |
 | command | **`name`**, `fields` |
-| event | **`name`**, **`stream`** (the system or bounded context it belongs to), `fields`, `class` (the published event's class name, see Published events) |
+| event in `before` or `events` | **`name`**, **`stream`** (the system or bounded context it belongs to), `fields`, `class` (the published event's class name, see Published events) |
 | readmodel | **`name`**, **`on`** (the events it is built from), `fields` |
 | automation | **`name`**, one of `on` (events) or `schedule` (five-field cron), `wait` (only with `on`) |
 | field | **`name`**, **`type`**, `optional`, `list`, and `generated` on an event's field only, each of the last three `true` or `false` |
@@ -81,7 +87,7 @@ A command takes what it needs from the screen that sends it or from the automati
 
 The model says what happens in the business's words. Which code does it belongs to the change that builds it, so keep that mapping with the change, not in the model. The element keys `by`, `commits` and `example` that once held it are R1 findings.
 
-An event entry is an event name, or a one-key map from the name to its data, `{Order rung up: {order: 17}}`. In `stateChange` and `automation` slices, `when` names the slice's command the same way and may be left out. `then` lists events from the slice's own `events`, or is `{error: <text>}`. In a `stateView` slice, `given` names events from the readmodel's `on`, there is no `when`, and `then` is a mapping holding the answer the view gives.
+An event entry is an event name, or a one-key map from the name to its data, `{Order rung up: {order: 17}}`. In `stateChange` and `automation` slices, `when` names the slice's command the same way and may be left out. `then` lists events from the slice's own `events` or from `before`, or is `{error: <text>}`. In a `stateView` slice, `given` names events from the readmodel's `on`, there is no `when`, and `then` is a mapping holding the answer the view gives.
 
 ## What an event is
 
@@ -201,16 +207,16 @@ Every finding is one line, `<file>: line <n>, <where>: <problem>. <fix>. [R<k>]`
 - **R1, keys.** Every mapping has its required keys and no others. `eventmodel` is `1`. The top level has exactly one of `slices` and `flows`. A list or a mapping stands only where the grammar puts one, outside the text slots of R3.
 - **R2, slice type.** `type` is `stateChange`, `stateView` or `automation`. The slice has the slots its type requires and no slot of another type, and only a `stateChange` slice has `action`.
 - **R3, text.** Every name, `title`, `description`, `to`, `stream`, `shows` and `asks` item, `action`, `until`, `schedule`, error, `step.board`, event `class`, field `name` and `type` is non-empty text. A list, a mapping, a number or a boolean there is an R3 finding, and a number or boolean gets "Quote it". `step.n` is a whole number from 1, and a field's `optional`, `list` and `generated` are `true` or `false`.
-- **R4, ids.** Every name turns into an id the same way: NFKD, combining marks dropped, lowercased the Unicode way, every run of characters outside `a-z` and `0-9` turned into one hyphen, ends trimmed. `Straße` gives `strasse`, `Smørrebrød` gives `sm-rrebr-d`, and a name in CJK alone gives an empty id, which is refused. The id sources are the title, flow names, slice names, element names per kind, streams, screen `to` values, and scenario names within a slice. Two spellings that give one id in one of those groups are refused, such as streams `Payments` and `payments`. Field names within an element are compared as written, so two fields named `order` are an R4 finding and `orderId` beside `order_id` is not. A flow whose id is `scenarios`, ends in `-scenarios`, or is `board` or `egn` is refused too, because its picture would get the file name of a scenario grid or a story board.
-- **R5, definitions.** Each element is defined once in the file. Every reference names a defined element of the slot's kind, defined in another slice of any flow, so a slot that names an element its own slice defines is a finding.
-- **R6, event modeling order.** A command records at least one event. A readmodel's `on` names at least one event and only events. An automation has exactly one of `on`, naming events, or `schedule`, five cron fields that are each `*`, a number, a range `a-b` or a comma list of them, with an optional `/step`, inside minute 0 to 59, hour 0 to 23, day 1 to 31, month 1 to 12 or `JAN` to `DEC`, and weekday 0 to 7 or `SUN` to `SAT`. `wait` comes only with `on`. `unless` is non-empty, and `on`, `unless` and a scenario's `then` each name an event once.
-- **R7, timeline.** An automation's `on` and an automation slice's readmodel reference name elements defined in this slice or an earlier one of the same flow. An element defined in another flow counts as defined earlier. Each event in a readmodel's `on` that a flow records is recorded no later than the last slice of that flow that shows the readmodel, so its arrow points forward in time. A slice shows a readmodel when it is a `stateView` naming it, or an automation that defines it or names one its flow defines in no earlier slice. An automation naming a readmodel defined earlier in its flow reads that earlier box and shows nothing new. A readmodel that is built on a later event shows again in a `stateView` slice after it. An event that only another flow records counts as recorded earlier. A wait's `unless` and scenario entries may name any defined event.
+- **R4, ids.** Every name turns into an id the same way: NFKD, combining marks dropped, lowercased the Unicode way, every run of characters outside `a-z` and `0-9` turned into one hyphen, ends trimmed. `Straße` gives `strasse`, `Smørrebrød` gives `sm-rrebr-d`, and a name in CJK alone gives an empty id, which is refused. The id sources are the title, flow names, slice names, element names per kind, streams, screen `to` values, and scenario names within a slice. Two spellings that give one id in one of those groups are refused, such as streams `Payments` and `payments`. Event ids must be unique across definitions in `before` and in slices. Declare each prior event once and remove it from `before` once a slice records it. Field names within an element are compared as written, so two fields named `order` are an R4 finding and `orderId` beside `order_id` is not. A flow whose id is `scenarios`, ends in `-scenarios`, or is `board` or `egn` is refused too, because its picture would get the file name of a scenario grid or a story board.
+- **R5, definitions.** Each element is defined once in the file. A slot reference names an element of its kind defined in another slice of any flow. Each entry in `before` defines an event for the whole model.
+- **R6, event modeling order.** A command records at least one event. Readmodel and automation `on`, wait `unless` and scenario `given` and `then` may name events in `before`. A readmodel's `on` names at least one event and only events. An automation has exactly one of `on`, naming events, or `schedule`, five cron fields that are each `*`, a number, a range `a-b` or a comma list of them, with an optional `/step`, inside minute 0 to 59, hour 0 to 23, day 1 to 31, month 1 to 12 or `JAN` to `DEC`, and weekday 0 to 7 or `SUN` to `SAT`. `wait` comes only with `on`. `unless` is non-empty, and `on`, `unless` and a scenario's `then` each name an event once.
+- **R7, timeline.** An automation's `on` and an automation slice's readmodel reference name elements defined in this slice or an earlier one of the same flow. An element defined in another flow counts as defined earlier. Events in `before` count as defined and recorded before every slice in every flow. Each event in a readmodel's `on` that a flow records is recorded no later than the last slice of that flow that shows the readmodel, so its arrow points forward in time. A slice shows a readmodel when it is a `stateView` naming it, or an automation that defines it or names one its flow defines in no earlier slice. An automation naming a readmodel defined earlier in its flow reads that earlier box and shows nothing new. A readmodel that is built on a later event shows again in a `stateView` slice after it. An event that only another flow records counts as recorded earlier. A wait's `unless` and scenario entries may name any defined event.
 - **R8, generated.** Only an event's field has `generated`.
 - **R9, scenarios.** Scenario names are unique within a slice and each scenario follows the rules under Grammar.
 - **R10, story steps.** `step.board` matches the `title` of exactly one `*.story.json` in the stories directory, which is `--stories DIR` or else the model's own directory. `step.n` is one of that story's sentence numbers, an explicit `n` or the sentence's 1-based position. Specs are read with story2egn, so a spec it refuses is a finding naming the file, and so is a spec whose `title` is not text or whose `n` is not a whole number from 1. With `--steps FILE` in place of `--stories`, the same checks read the file's list, see Workshop mode: `step.board` must be the `title` of exactly one entry, `step.n` one of its sentence numbers, and every slice must carry a `step`. Two entries sharing a title are a finding when a slice names that title.
 - **R11, placeholders.** No text value is `TODO screen N`, `TODO command N` or `TODO event N`, N being a number. `from_story.py` writes those where it cannot know a name, so a skeleton fails until every one is replaced. Only values count, not keys, and `TODO: refund flow`, scenario data such as `TODO` and `Fix TODO later` are fine.
 - **R12, names are words.** The `title`, each flow `name`, each slice `name` and each screen, command, event, readmodel and automation name that has no whitespace and holds a `(`, an `_`, a `.` between two letters or a lower-case letter directly followed by an upper-case one, in any alphabet, reads as a code identifier, so `ZoneActivation.activate`, `activateZone`, `zone_activation` and `iPhone` fail. Write `Activate zone` and name the component in `components.yml` in a change folder. A brand written in one word, such as `PayPal`, fails too, so give it a second word, as in `PayPal payment`. A name of two or more words never fails, and `action`, scenario names, `to`, `stream` and data are not checked.
-- **R13, data completeness.** Every field of a readmodel is a field of at least one event in its `on`, and every field of an event is a field of each command that records it, or has `generated: true`. Two fields match on `name`, `type` and `list`, whatever `optional` says. A readmodel is judged only when it and every event in its `on` list `fields`, and an event only against a command that lists them.
+- **R13, data completeness.** Every field of a readmodel is a field of at least one event in its `on`, and every field of an event is a field of each command that records it, or has `generated: true`. Two fields match on `name`, `type` and `list`, whatever `optional` says. A readmodel is judged only when it and every event in its `on` list `fields`. This includes events from `before`. Check an event against a command only when both list `fields`.
 - **R14, event class.** An event's `class` has no whitespace and ends in `Event`, so `OrderPaidEvent` and `OrderPaidIntegrationEvent` pass and `OrderPaid` and `Order paid event` fail. R12 never reads `class`, so the class name stays in code form while the event's `name` stays in business words.
 - **R15, read before acting.** A `stateChange` slice whose screen lists `shows` comes right after a `stateView` slice of the same flow that has that screen, so the person reads a read model before asking for the command. An automation slice whose automation has `on` has a `readmodel`, the to-do list it works through. Every event in that automation's `on` is also in the `on` of its slice's `readmodel`, because an event reaches an automation only through its read model. A `schedule` automation is not checked, and a screen without `shows` needs no view.
 
@@ -223,7 +229,7 @@ Lanes come from each flow and are never declared. A flow's lanes hold the screen
 3. A "Commands and views" lane, always.
 4. One lane per distinct event `stream`, in the order the file defines the events.
 
-Columns are the flow's slices in file order, and lanes follow the order the file defines elements, so for a flow that defines what it draws, slice order is the control over lane order. Two flows of one model can have different lanes. The `ok:` line of `validate.py` counts the lanes of the whole file. The example has six lanes: Barista, Customer, Automations, Commands and views, Orders and Payments.
+Columns are the flow's slices in file order, and lanes follow the order the file defines elements, so for a flow that defines what it draws, slice order is the control over lane order. Two flows of one model can have different lanes. The `ok:` line of `validate.py` counts the lanes of the whole file. The seven lanes in the example are Barista, Customer, Automations, Commands and views, Menu, Orders and Payments.
 
 ## Automations
 
@@ -271,17 +277,20 @@ In a sign-in story, sentence 2 sends the request, sentence 3 is the player appro
 
 ## Data from before the story
 
-R6 builds every read model `on` events, so a read model of data that exists before the story starts, such as drinks an admin configured last week, still names events. Do not wire it to whatever event happens to come before it, since that draws an information flow that does not exist. Draw the event that made the data, as it is named in an earlier story or in the setup: a fact such as `Drink added to menu`, in the stream of the system that owns it, so it gets its own lane. The read model is `on` that event, and the slice's story step is the sentence that shows the data.
+Declare each fact that already holds when the story starts as an event under top-level `before`. Give it a name, its owning stream and the fields the read model needs. Add no slice, screen, button, command, actor or step for the prior fact.
 
 ```yaml
-  - name: Show the menu
-    type: stateView
-    step: {board: Order coffee, n: 1}
-    readmodel: {name: Menu, on: [Drink added to menu], fields: [{name: drink, type: string}]}
-    screen: {name: Menu page, to: Customer, shows: [Drinks]}
+before:
+  - name: Drink added to menu
+    stream: Menu
+    fields:
+      - {name: drink, type: string}
+      - {name: price, type: decimal}
 ```
 
-Define `Drink added to menu` in the slice of the setup story that records it, in the `Menu` stream. When that story is not part of this model, a slice of its own records it. In a workshop every slice needs a `step`, so the setup story needs a board and a sentence in the workshop first, and the slice links to that sentence. No slice of this story causes it.
+Build the read model `on` that event, as in `readmodel: {name: Menu, on: [Drink added to menu]}`. Each flow draws the event once in its stream lane, with a dashed outline to the left of the first read model or automation that reads it. A flow that never reads it omits it from the diagram.
+
+A model with an existing setup flow stays valid. Once the workshop includes the setup story, record its events in that story's slices and remove them from `before`.
 
 ## Published events
 
@@ -324,7 +333,7 @@ The model decides every arrow, so nothing in the YAML declares one:
 - The screen's button has an arrow into the command, and in a `stateView` the read model has one into the screen.
 - The command has an arrow to each event in the slice's `events`.
 
-A read model is drawn from the events recorded before its slice or in it, since a view shows the state at its point in time. An event the read model is built `on` that a later slice of the flow records, by definition or by reference, gets no box and no arrow there, and that includes the `stateChange` sharing its column. R7 asks for a later slice that shows the read model again, where that event's arrow is drawn. An event its own slice records keeps its arrow, so Receipt printed still drains Receipts to print in the Receipt printer's slice. An event that another flow records is drawn once on the left of the slice, with a dashed outline, even when two read models are built on it.
+A read model is drawn from the events recorded before its slice or in it, since a view shows the state at its point in time. An event the read model is built `on` that a later slice of the flow records, by definition or by reference, gets no box and no arrow there, and that includes the `stateChange` sharing its column. R7 asks for a later slice that shows the read model again, where that event's arrow is drawn. An event that another flow records is drawn once on the left of the slice, with a dashed outline, even when two read models are built on it.
 
 The renderer stacks the read model and the command of one column, an automation's or a shared column's, in the Commands and views lane, and tries the other order when arrows cross. It stops searching a slice after a fixed number of path checks, so a slice that can't be drawn without crossings takes about a second. When none of the orders it tries keeps two arrows apart, it still writes the picture and prints a `warning:` line on stderr naming each slice where arrows cross and how many. A shared column is named by both its slices, as `Amount due on the terminal / Pay by card`. The line splits the count in two, like `warning: slice 'Pay order': 2 arrow crossings inside it, 3 where arrows pass over it`, and omits a part that is zero.
 
@@ -333,7 +342,7 @@ Arrows run between the slices of a flow, so a reader can follow data from the sl
 - an event in a read model's or an automation's `on`
 - an automation slice's `readmodel`
 
-In the example, Order rung up has an arrow into Amount due, Order paid has arrows into Receipts to print and the Receipt printer, and Receipt printed has an arrow into Receipts to print.
+In the example, Drink added to menu feeds Menu, Order rung up feeds Amount due and Order paid feeds Receipts to print. The Receipt printer reads Receipts to print.
 
 An arrow can't run backwards in time, so R7 refuses a read model built on an event that its flow records only after the last slice showing the read model. Amount due is built on Order rung up alone. It holds the amount of each rung-up order, and the Card terminal shows the one being paid. Pay by card records Order paid only after the amount is shown. A model that needs the view as it is after a later event shows it again in a later `stateView` slice that names the read model, and that slice gets an arrow from the event, the way the event modeling blueprint draws one read model twice on its timeline.
 
