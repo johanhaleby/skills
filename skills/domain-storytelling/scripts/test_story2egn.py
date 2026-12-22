@@ -2704,5 +2704,77 @@ class KeepsALongLabelAndANoteInsideTheirBoxes(unittest.TestCase):
                             for w in warnings), warnings)
 
 
+# Its cast has one seating, which draws sentence 2 across sentence 6 until two work objects trade places
+VISITOR_PAYS = {
+    "title": "Visitor pays for a booking",
+    "scope": {"granularity": "fine-grained", "time": "TO-BE", "purity": "digitalized"},
+    "actors": [
+        {"name": "Visitor", "icon": "Person"},
+        {"name": "Booking site", "icon": "System"},
+        {"name": "Payment system", "icon": "System"},
+    ],
+    "sentences": [
+        {"n": 1, "from": "Visitor", "verb": "opens",
+         "object": {"name": "Booking form", "icon": "Document"}, "prep": "on", "to": "Booking site"},
+        {"n": 2, "from": "Visitor", "verb": "enters",
+         "object": {"name": "Card number", "icon": "Keyboard"}, "prep": "in", "to": "Payment system"},
+        {"n": 3, "from": "Payment system", "verb": "sends",
+         "object": {"name": "Payment code", "icon": "Document"}, "prep": "to", "to": "Booking site"},
+        {"n": 4, "from": "Booking site", "verb": "exchanges",
+         "object": {"name": "Payment code", "icon": "Document"}, "prep": "at", "to": "Payment system"},
+        {"n": 5, "from": "Payment system", "verb": "issues",
+         "object": {"name": "Receipt", "icon": "Document"}, "prep": "to", "to": "Booking site"},
+        {"n": 6, "from": "Booking site", "verb": "requests",
+         "object": {"name": "Booking status", "icon": "Info"}, "prep": "from", "to": "Payment system"},
+        {"n": 7, "from": "Booking site", "verb": "shows",
+         "object": {"name": "Booking status", "icon": "Info"}, "prep": "to", "to": "Visitor"},
+    ],
+}
+
+
+def model_without_swaps(spec):
+    with mock.patch.object(S, "_part_crossings", S._make_room_for_notes):
+        return model(spec)
+
+
+def drawn(nodes, edges, notes):
+    return ([(n.key, n.cx, n.cy) for n in nodes.values()],
+            [(e.path, e.label_at) for e in edges],
+            [n.box for n in notes])
+
+
+class SwapsWorkObjectsOutOfCrossings(unittest.TestCase):
+    def test_a_crossing_no_seating_removes_is_swapped_away(self):
+        self.assertEqual(S._crossings(model_without_swaps(VISITOR_PAYS)[1]), 1)
+
+        nodes, edges, notes, _ = model(VISITOR_PAYS)
+
+        self.assertEqual(S._crossings(edges), 0)
+        self.assertEqual(S.check_geometry(nodes, edges, notes, VISITOR_PAYS["title"], quiet=True), [])
+
+    def test_a_pinned_work_object_keeps_its_place_though_a_swap_would_part_the_arrows(self):
+        # Every object pinned where it lands without the swaps, so only the pins forbid the trade
+        places = [(-290, 60), (300, 180), (290, -200), (290, -60), (290, 60), (290, 300), (-290, -90)]
+        spec = json.loads(json.dumps(VISITOR_PAYS))
+        for sentence, (x, y) in zip(spec["sentences"], places):
+            sentence["object"]["at"] = [x / S.PIN_X, y / S.PIN_Y]
+
+        nodes, edges, _, _ = model(spec)
+
+        self.assertEqual([(n.cx, n.cy) for n in nodes.values() if n.kind == "wo"], places)
+        self.assertEqual(S._crossings(edges), 1)
+
+    def test_a_story_without_crossings_is_drawn_as_before(self):
+        for spec in (STORY, REPEATED_EXCHANGE):
+            with self.subTest(spec["title"]):
+                nodes, edges, notes, _ = model_without_swaps(spec)
+                self.assertEqual(S._crossings(edges), 0)
+
+                self.assertEqual(drawn(*model(spec)[:3]), drawn(nodes, edges, notes))
+
+    def test_a_swapped_story_is_drawn_the_same_way_twice(self):
+        self.assertEqual(render(VISITOR_PAYS), render(VISITOR_PAYS))
+
+
 if __name__ == "__main__":
     unittest.main()

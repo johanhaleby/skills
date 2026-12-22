@@ -1560,7 +1560,7 @@ def place(nodes, edges, notes, seating=None):
     assign_labels(nodes, edges, notes)
     if seating is None:
         _keep_the_best_seating(nodes, edges, notes)
-        _make_room_for_notes(nodes, edges, notes)
+        _part_crossings(nodes, edges, notes)
 
 
 # The widest gap a note may leave to its own shape's box. In the checked-in pictures a note with
@@ -1708,12 +1708,132 @@ def _crossings(edges):
     """How many pairs of activity arrows cross.
 
     check_geometry only reports a crossing when a shape carries a manual pin, so an
-    automatic layout is never checked against it. The seating search has to count them
-    itself, because moving actors is the surest way to introduce one.
+    automatic layout is never checked against it. The layout searches have to count them
+    themselves, because moving a shape is the surest way to introduce one.
     """
     drawn = [e for e in edges if not e.structural]
     return sum(1 for i, one in enumerate(drawn)
                for two in drawn[i + 1:] if _paths_cross(one, two))
+
+
+def _cost(nodes, edges):
+    """How badly a drawn layout reads, lower is better, compared as a tuple.
+
+    Faults first, and an opener with another actor further left is one of them, because a reader
+    who cannot find sentence one reads the rest out of order. Between equal counts the layout
+    that opens on the left wins. Then the ink spent on arrows, because a layout that sends one
+    arrow round the whole board is worse than one that keeps every arrow near its two ends.
+    """
+    hero, others, _ = _cast(nodes, edges)
+    numbered = [e for e in edges if e.number is not None]
+    opener = min(numbered, key=lambda e: e.number).src if numbered else hero
+    layout_only = check_geometry(nodes, edges, [], "", quiet=True)
+    hidden_start = int(opener is not hero and any(a.cx < opener.cx for a in others))
+    run = sum(math.hypot(b[0] - a[0], b[1] - a[1])
+              for e in edges for a, b in zip(sample(e.path), sample(e.path)[1:]))
+    return (len(layout_only) + _crossings(edges) + hidden_start, hidden_start, round(run),
+            _eye_travel(_steps(edges), {n.key: (n.cx, n.cy) for n in nodes.values()}))
+
+
+# Routed swaps per round, nearest pairs first, so a long story cannot run the search away
+SWAP_TRIALS = 20
+
+
+def _swaps(nodes, edges):
+    """Pairs of work objects that could change places to part two crossing arrows, nearest first.
+
+    One of the two is on an arrow that crosses. A pinned object stays where the author put it,
+    and both sit in the same frame, or the swap would change who belongs where.
+    """
+    drawn = [e for e in edges if not e.structural]
+    crossing = {n.key for i, one in enumerate(drawn) for two in drawn[i + 1:]
+                if _paths_cross(one, two) for e in (one, two) for n in (e.src, e.dst)}
+    movable = [n for n in nodes.values() if n.kind == "wo" and not n.pinned]
+    pairs = [(a, b) for a, b in itertools.combinations(movable, 2)
+             if a.frame == b.frame and (a.key in crossing or b.key in crossing)]
+    return sorted(pairs, key=lambda p: math.hypot(p[0].cx - p[1].cx, p[0].cy - p[1].cy))
+
+
+def _chord_crossings(edges):
+    """Crossings if every arrow ran straight, a cheap stand-in for routing them."""
+    drawn = [((e.src.cx, e.src.cy), (e.dst.cx, e.dst.cy), {e.src.key, e.dst.key})
+             for e in edges if not e.structural]
+    return sum(1 for i, (a, b, ends) in enumerate(drawn) for c, d, other in drawn[i + 1:]
+               if not ends & other and _segments_cross(a, b, c, d))
+
+
+def _swap(a, b):
+    a.cx, a.cy, b.cx, b.cy = b.cx, b.cy, a.cx, a.cy
+
+
+def _swap_one_crossing_away(nodes, edges):
+    """Make the nearest swap that leaves fewer crossings and a lower cost, and say whether one did.
+
+    The arrows must be routed for the positions given, and a failed search leaves them stale.
+    """
+    crossings = _crossings(edges)
+    if not crossings:
+        return False
+    best, chords, trials = _cost(nodes, edges), _chord_crossings(edges), SWAP_TRIALS
+    for a, b in _swaps(nodes, edges):
+        _swap(a, b)
+        # Routing is slow on a long story, so only a swap that adds no straight-line crossing pays
+        if _chord_crossings(edges) <= chords:
+            assign_routes(nodes, edges)
+            # Labels and the geometry check are slower still, so only a swap that parts arrows pays
+            if _crossings(edges) < crossings:
+                assign_labels(nodes, edges)
+                if _cost(nodes, edges) < best:
+                    return True
+            trials -= 1
+        _swap(a, b)
+        if not trials:
+            break
+    return False
+
+
+def _swap_out_crossings(nodes, edges):
+    """Swap work objects while that removes a crossing, and say whether any moved.
+
+    Seating only moves actors, and a small cast can have one seating while its objects still have
+    room to trade places.
+    """
+    moved = False
+    while _swap_one_crossing_away(nodes, edges):
+        moved = True
+    # A rejected trial leaves its routes behind
+    assign_routes(nodes, edges)
+    assign_labels(nodes, edges)
+    return moved
+
+
+def _part_crossings(nodes, edges, notes):
+    """Swap work objects out of crossings, then place the notes again and spread for them.
+
+    The swaps are judged without notes, so if a note ends on an arrow the unswapped picture is
+    drawn too, and the swaps are dropped when it has fewer notes on arrows.
+    """
+    if not _crossings(edges):
+        _make_room_for_notes(nodes, edges, notes)
+        return
+    unswapped = _positions(nodes)
+
+    def finish():
+        assign_routes(nodes, edges)
+        _place_notes(nodes, notes, edges)
+        assign_labels(nodes, edges, notes)
+        _make_room_for_notes(nodes, edges, notes)
+
+    moved = _swap_out_crossings(nodes, edges)
+    swapped = _positions(nodes)
+    finish()
+    covered = _stranded(nodes, edges, notes)[0]
+    if moved and covered:
+        _restore(nodes, unswapped)
+        finish()
+        if _stranded(nodes, edges, notes)[0] >= covered:
+            _restore(nodes, swapped)
+            finish()
 
 
 def _keep_the_best_seating(nodes, edges, notes):
@@ -1731,35 +1851,17 @@ def _keep_the_best_seating(nodes, edges, notes):
     if not ranked:
         return
 
-    steps = _steps(edges)
-    hero, others, _ = _cast(nodes, edges)
-    numbered = [e for e in edges if e.number is not None]
-    opener = min(numbered, key=lambda e: e.number).src if numbered else hero
-
-    def cost():
-        layout_only = check_geometry(nodes, edges, [], "", quiet=True)
-        # Faults first, and an opener with another actor further left is one of them, because
-        # a reader who cannot find sentence one reads the rest out of order. Between equal
-        # counts the seating that opens on the left wins. Then the ink spent on arrows,
-        # because a seating that sends one arrow round the whole board is worse than one that
-        # keeps every arrow near its two ends.
-        hidden_start = int(opener is not hero and any(a.cx < opener.cx for a in others))
-        run = sum(math.hypot(b[0] - a[0], b[1] - a[1])
-                  for e in edges for a, b in zip(sample(e.path), sample(e.path)[1:]))
-        return (len(layout_only) + _crossings(edges) + hidden_start, hidden_start, round(run),
-                _eye_travel(steps, {n.key: (n.cx, n.cy) for n in nodes.values()}))
-
     def draw_without_notes(seating):
         layout(nodes, edges, seating)
         assign_routes(nodes, edges)
         assign_labels(nodes, edges)
 
-    best, winner = cost(), today
+    best, winner = _cost(nodes, edges), today
     for _, seating in ranked:
         if seating == today:
             continue
         draw_without_notes(seating)
-        here = cost()
+        here = _cost(nodes, edges)
         if here < best:
             best, winner = here, seating
 
