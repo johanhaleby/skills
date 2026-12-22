@@ -2732,6 +2732,35 @@ VISITOR_PAYS = {
 }
 
 
+# No trade of places parts its crossing, only sliding one work object to free ground does
+GUEST_IS_REFUSED = {
+    "title": "Guest without a booking is refused a room key",
+    "scope": {"granularity": "fine-grained", "time": "TO-BE", "purity": "digitalized"},
+    "actors": [
+        {"name": "Guest without a booking ID", "icon": "Person"},
+        {"name": "Self check-in kiosk", "icon": "System"},
+        {"name": "PMS", "icon": "System"},
+    ],
+    "sentences": [
+        {"n": 1, "from": "Guest without a booking ID", "verb": "opens",
+         "object": {"name": "Arrival", "icon": "Key"}, "prep": "on", "to": "Self check-in kiosk"},
+        {"n": 2, "from": "Guest without a booking ID", "verb": "enters",
+         "object": {"name": "Name and arrival date", "icon": "Keyboard"}, "prep": "in", "to": "PMS"},
+        {"n": 3, "from": "PMS", "verb": "sends",
+         "object": {"name": "Booking lookup code", "icon": "Document"},
+         "prep": "to", "to": "Self check-in kiosk"},
+        {"n": 4, "from": "Self check-in kiosk", "verb": "exchanges",
+         "object": {"name": "Booking lookup code", "icon": "Document"}, "prep": "at", "to": "PMS"},
+        {"n": 5, "from": "PMS", "verb": "refuses",
+         "object": {"name": "Room key pin", "icon": "Security"}, "prep": "to", "to": "Self check-in kiosk",
+         "note": "The PMS turns the request down as not_booked. A visitor on a day pass gets no pin either."},
+        {"n": 6, "from": "Self check-in kiosk", "verb": "shows",
+         "object": {"name": "No booking message", "icon": "Problem"},
+         "prep": "to", "to": "Guest without a booking ID"},
+    ],
+}
+
+
 def model_without_swaps(spec):
     with mock.patch.object(S, "_part_crossings", S._make_room_for_notes):
         return model(spec)
@@ -2743,7 +2772,7 @@ def drawn(nodes, edges, notes):
             [n.box for n in notes])
 
 
-class SwapsWorkObjectsOutOfCrossings(unittest.TestCase):
+class MovesWorkObjectsOutOfCrossings(unittest.TestCase):
     def test_a_crossing_no_seating_removes_is_swapped_away(self):
         self.assertEqual(S._crossings(model_without_swaps(VISITOR_PAYS)[1]), 1)
 
@@ -2751,6 +2780,16 @@ class SwapsWorkObjectsOutOfCrossings(unittest.TestCase):
 
         self.assertEqual(S._crossings(edges), 0)
         self.assertEqual(S.check_geometry(nodes, edges, notes, VISITOR_PAYS["title"], quiet=True), [])
+
+    def test_a_crossing_no_swap_removes_is_slid_away(self):
+        self.assertEqual(S._crossings(model_without_swaps(GUEST_IS_REFUSED)[1]), 1)
+        with mock.patch.object(S, "_nudges", lambda nodes, edges: []):
+            self.assertEqual(S._crossings(model(GUEST_IS_REFUSED)[1]), 1)
+
+        nodes, edges, notes, _ = model(GUEST_IS_REFUSED)
+
+        self.assertEqual(S._crossings(edges), 0)
+        self.assertEqual(S.check_geometry(nodes, edges, notes, GUEST_IS_REFUSED["title"], quiet=True), [])
 
     def test_a_pinned_work_object_keeps_its_place_though_a_swap_would_part_the_arrows(self):
         # Every object pinned where it lands without the swaps, so only the pins forbid the trade

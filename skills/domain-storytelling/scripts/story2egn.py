@@ -1735,23 +1735,45 @@ def _cost(nodes, edges):
             _eye_travel(_steps(edges), {n.key: (n.cx, n.cy) for n in nodes.values()}))
 
 
-# Routed swaps per round, nearest pairs first, so a long story cannot run the search away
-SWAP_TRIALS = 20
+# Routed moves per round and kind, shortest first, so a long story cannot run the search away
+MOVE_TRIALS = 20
+NUDGE_STEP, NUDGE_REACH = 60, 4     # grid a lone work object slides on, and how many steps out
+
+
+def _on_crossing_arrows(edges):
+    drawn = [e for e in edges if not e.structural]
+    return {n.key for i, one in enumerate(drawn) for two in drawn[i + 1:]
+            if _paths_cross(one, two) for e in (one, two) for n in (e.src, e.dst)}
 
 
 def _swaps(nodes, edges):
-    """Pairs of work objects that could change places to part two crossing arrows, nearest first.
+    """Ways for two work objects to change places and part crossing arrows, nearest pair first.
 
     One of the two is on an arrow that crosses. A pinned object stays where the author put it,
     and both sit in the same frame, or the swap would change who belongs where.
     """
-    drawn = [e for e in edges if not e.structural]
-    crossing = {n.key for i, one in enumerate(drawn) for two in drawn[i + 1:]
-                if _paths_cross(one, two) for e in (one, two) for n in (e.src, e.dst)}
+    crossing = _on_crossing_arrows(edges)
     movable = [n for n in nodes.values() if n.kind == "wo" and not n.pinned]
     pairs = [(a, b) for a, b in itertools.combinations(movable, 2)
              if a.frame == b.frame and (a.key in crossing or b.key in crossing)]
-    return sorted(pairs, key=lambda p: math.hypot(p[0].cx - p[1].cx, p[0].cy - p[1].cy))
+    pairs.sort(key=lambda p: math.hypot(p[0].cx - p[1].cx, p[0].cy - p[1].cy))
+    return [{a.key: (b.cx, b.cy), b.key: (a.cx, a.cy)} for a, b in pairs]
+
+
+def _nudges(nodes, edges):
+    """Ways to slide one work object on a crossing arrow to free ground, shortest first.
+
+    Pinned and framed objects stay, and none slides into a frame.
+    """
+    crossing = _on_crossing_arrows(edges)
+    walls = [frame_rect(m, name=m[0].frame_name) for m in _frames(nodes).values()]
+    steps = range(-NUDGE_REACH, NUDGE_REACH + 1)
+    offsets = sorted(((i * NUDGE_STEP, j * NUDGE_STEP) for i in steps for j in steps if i or j),
+                     key=lambda o: math.hypot(*o))
+    movable = [n for n in nodes.values()
+               if n.key in crossing and n.kind == "wo" and not n.pinned and n.frame is None]
+    return [{n.key: (n.cx + dx, n.cy + dy)} for dx, dy in offsets for n in movable
+            if _free_at(n, dx, dy, nodes, walls)]
 
 
 def _chord_crossings(edges):
@@ -1762,44 +1784,47 @@ def _chord_crossings(edges):
                if not ends & other and _segments_cross(a, b, c, d))
 
 
-def _swap(a, b):
-    a.cx, a.cy, b.cx, b.cy = b.cx, b.cy, a.cx, a.cy
-
-
-def _swap_one_crossing_away(nodes, edges):
-    """Make the nearest swap that leaves fewer crossings and a lower cost, and say whether one did.
+def _move_one_crossing_away(nodes, edges):
+    """Make the first swap, or failing that the first nudge, that leaves fewer crossings and a
+    lower cost, and say whether one did.
 
     The arrows must be routed for the positions given, and a failed search leaves them stale.
     """
     crossings = _crossings(edges)
     if not crossings:
         return False
-    best, chords, trials = _cost(nodes, edges), _chord_crossings(edges), SWAP_TRIALS
-    for a, b in _swaps(nodes, edges):
-        _swap(a, b)
-        # Routing is slow on a long story, so only a swap that adds no straight-line crossing pays
-        if _chord_crossings(edges) <= chords:
-            assign_routes(nodes, edges)
-            # Labels and the geometry check are slower still, so only a swap that parts arrows pays
-            if _crossings(edges) < crossings:
-                assign_labels(nodes, edges)
-                if _cost(nodes, edges) < best:
-                    return True
-            trials -= 1
-        _swap(a, b)
-        if not trials:
-            break
+    best, chords = _cost(nodes, edges), _chord_crossings(edges)
+    home = _positions(nodes)
+    # Routing is slow on a long story, so a move pays for it only when its straight lines look
+    # no worse for a swap, and better for a nudge, of which there are many more
+    for moves, most_chords in ((_swaps(nodes, edges), chords), (_nudges(nodes, edges), chords - 1)):
+        trials = MOVE_TRIALS
+        for move in moves:
+            _restore(nodes, move)
+            if _chord_crossings(edges) <= most_chords:
+                assign_routes(nodes, edges)
+                # Labels and the geometry check are slower still, so only a move that parts arrows pays
+                if _crossings(edges) < crossings:
+                    assign_labels(nodes, edges)
+                    if _cost(nodes, edges) < best:
+                        return True
+                trials -= 1
+            _restore(nodes, home)
+            if not trials:
+                break
+        # The last rejected trial left its routes behind, and both lists are judged against these
+        assign_routes(nodes, edges)
     return False
 
 
-def _swap_out_crossings(nodes, edges):
-    """Swap work objects while that removes a crossing, and say whether any moved.
+def _move_out_of_crossings(nodes, edges):
+    """Move work objects while that removes a crossing, and say whether any moved.
 
     Seating only moves actors, and a small cast can have one seating while its objects still have
-    room to trade places.
+    room to move.
     """
     moved = False
-    while _swap_one_crossing_away(nodes, edges):
+    while _move_one_crossing_away(nodes, edges):
         moved = True
     # A rejected trial leaves its routes behind
     assign_routes(nodes, edges)
@@ -1808,15 +1833,15 @@ def _swap_out_crossings(nodes, edges):
 
 
 def _part_crossings(nodes, edges, notes):
-    """Swap work objects out of crossings, then place the notes again and spread for them.
+    """Move work objects out of crossings, then place the notes again and spread for them.
 
-    The swaps are judged without notes, so if a note ends on an arrow the unswapped picture is
-    drawn too, and the swaps are dropped when it has fewer notes on arrows.
+    The moves are judged without notes, so if a note ends on an arrow the unmoved picture is
+    drawn too, and the moves are dropped when it has fewer notes on arrows.
     """
     if not _crossings(edges):
         _make_room_for_notes(nodes, edges, notes)
         return
-    unswapped = _positions(nodes)
+    unmoved = _positions(nodes)
 
     def finish():
         assign_routes(nodes, edges)
@@ -1824,15 +1849,15 @@ def _part_crossings(nodes, edges, notes):
         assign_labels(nodes, edges, notes)
         _make_room_for_notes(nodes, edges, notes)
 
-    moved = _swap_out_crossings(nodes, edges)
-    swapped = _positions(nodes)
+    moved = _move_out_of_crossings(nodes, edges)
+    parted = _positions(nodes)
     finish()
     covered = _stranded(nodes, edges, notes)[0]
     if moved and covered:
-        _restore(nodes, unswapped)
+        _restore(nodes, unmoved)
         finish()
         if _stranded(nodes, edges, notes)[0] >= covered:
-            _restore(nodes, swapped)
+            _restore(nodes, parted)
             finish()
 
 

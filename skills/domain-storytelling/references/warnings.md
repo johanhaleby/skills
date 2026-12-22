@@ -35,9 +35,9 @@ lines name the elements involved, so act on them rather than ignoring them:
 
 After every render, inspect the whole picture at ordinary reading size. The generator
 already seats the cast to keep consecutive sentences near each other and to avoid crossing
-arrows, then swaps work objects in pairs where that removes a crossing. It tries only the
-likeliest swaps and leaves a pinned shape where it is, so a crossing you can still see may
-yet yield to step 4: pin two work objects in each other's places. Two arrows out of the same
+arrows, then swaps two work objects, or slides one a little way, where that removes a
+crossing. It tries only the likeliest moves and leaves a pinned shape where it is, so a
+crossing you can still see may yet yield to step 4. Two arrows out of the same
 shape count as crossing when one bows over the other away from that shape. Completion requires both a warning-free render and a clean visual
 trace: each numbered sentence is easy to follow, every work object sits nearest the actors
 of its own sentence, activity arrows do not cross when a compact alternative exists, and
