@@ -5,6 +5,7 @@ import os
 import re
 
 import lang
+from lang import jvm
 
 MAX_CALLERS, MAX_DEPTH, WHOLE_BLOCK, MAX_INFERRED = 10, 8, 45, 40
 
@@ -82,6 +83,8 @@ class Callers:
     def annotated_start(self, path, fun_line):
         """The first line of a function's annotations, or the function's own line when it has none."""
         L = self.lines(path)
+        if path.endswith((".kt", ".java")):
+            return jvm.annotated_start(L, fun_line)
         s = fun_line
         while s > 1 and L[s - 2].strip().startswith("@"):
             s -= 1

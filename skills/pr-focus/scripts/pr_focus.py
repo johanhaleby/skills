@@ -262,6 +262,7 @@ def cmd_build(a):
     if os.path.exists(prev):
         os.remove(prev)
     write_state(facts)
+    print(f"Cmd+click follows {page.names_linked} uses of the project's names and leaves out {page.names_left}")
     copy = f", copied to {a.page}," if a.page else ""
     print(f"wrote {target} ({len(html) // 1024} KB){copy} page-checks.js, capabilities.json and prose.md in {a.out}")
     return 0

@@ -133,18 +133,18 @@
     const id = hovered || current;
     const on = id && D.layerOf[id] !== undefined;
     map.classList.toggle('focus', !!on);
-    const rel = new Set();
+    const near = new Set();
     for (const p of eg.children) {
       const uses = on && (p.dataset.srcs ? p.dataset.srcs.split(',').includes(id) : p.dataset.a === id), usedBy = on && p.dataset.b === id;
       p.classList.toggle('on', uses || usedBy);
       p.classList.toggle('uses', uses);
       p.classList.toggle('usedby', usedBy);
-      if (uses) rel.add(p.dataset.b);
-      if (usedBy && p.dataset.a) rel.add(p.dataset.a);
+      if (uses) near.add(p.dataset.b);
+      if (usedBy && p.dataset.a) near.add(p.dataset.a);
     }
     for (const n of map.querySelectorAll('.node')) {
       n.classList.toggle('lit', n.dataset.id === id);
-      n.classList.toggle('rel', rel.has(n.dataset.id));
+      n.classList.toggle('near', near.has(n.dataset.id));
     }
     placeLabels();
   }
@@ -227,14 +227,15 @@
     const parts = Object.entries(count).map(([e, c]) => `${c} ${c === 1 ? e : PLURAL[e] || e}`);
     return parts.length ? `, reached from ${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0]}` : '';
   }
-  const TESTED_SCAN = 'Found by name and receiver in the test files at the head. A test that reaches the code another way is not listed, and one that only shares a name may be. Tests listed as through a caller come from the callers shown above.';
+  const TESTED_SCAN = 'This list comes from a search by name, so tests over HTTP can be missing and a test that only shares the name can be listed.';
   const places = n => `${n} ${n === 1 ? 'place' : 'places'}`;
   const LEVELS = {api: 'API', integration: 'integration', unit: 'unit'};
-  // A test row names its level, and how it reaches the code when that is not a direct call: through a caller of the code, or by naming the controller
-  const VIA = {through: via => `through ${esc(via)}`, controller: () => 'names the controller'};
+  // A test row names its level, and how it reaches the code when the scan found no direct call: through a caller of the code, by naming the controller, or because the reader named it
+  const VIA = {through: via => `through ${esc(via)}`, controller: () => 'names the controller',
+    named: how => `named by the reader${how ? `, ${esc(how)}` : ''}`};
   function siteHTML(k, how, via) {
     const s = D.sites[k];
-    const where = s.kind === 'file' ? '' : s.lines.length === 1 ? `line ${s.lines[0]}` : `lines ${s.lines.join(', ')}`;
+    const where = s.kind === 'file' || !s.lines.length ? '' : s.lines.length === 1 ? `line ${s.lines[0]}` : `lines ${s.lines.join(', ')}`;
     const name = s.kind === 'file' ? `<b>${wbr(s.name)}</b>` : `${esc(s.cls)}.<b>${wbr(s.name)}</b>`;
     return `<details class="site" data-s="${k}"><summary aria-keyshortcuts="ArrowRight ArrowLeft">
         <span class="sn">${name}</span>
@@ -252,10 +253,41 @@
       : s.entry ? `<p class="start">The call starts here, at a ${esc(s.entry)}.</p>` : '<p class="start">No caller found in the main code.</p>';
     // A test with its whole method in the page data opens on it, with the lines of the call tinted as in a card's whole file
     const w = s.whole && D.methods[s.whole], first = w ? w.start || 1 : s.start;
-    const code = w ? codeHTML(w.text, first, s.lang, s.lines, w.new ? {} : w, [s.start, s.end], true) : codeHTML(s.text, s.start, s.lang, s.lines, s);
-    sb.innerHTML = `<div class="ex${w ? ' full' : ''}" ${exAttrs(s.path, first, s.lang)}>${code}</div>
-      <p class="gh">${s.new ? '<span class="newfile">New file</span>' : ''}<a href="${s.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${s.start} to ${s.end} on GitHub</a></p>${w && w.gh ? `<p class="gh rest"><a href="${w.gh}" target="_blank" rel="noopener">${D.icon.ext}Open the other ${w.rest} ${w.rest === 1 ? 'line' : 'lines'} of the test on GitHub</a></p>` : ''}${next}`;
-    excerptReady(sb.querySelector('.ex'));
+    const code = () => w ? codeHTML(w.text, first, s.lang, s.lines, w.new ? {} : w, [s.start, s.end], true) : codeHTML(s.text, s.start, s.lang, s.lines, s);
+    sb.innerHTML = `${rowCode(s.path)}
+      <p class="gh">${s.new ? '<span class="newfile">New file</span>' : ''}<a href="${s.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${s.start} to ${s.end} on GitHub</a></p>${w && w.gh ? `<p class="gh rest"><a href="${w.gh}" target="_blank" rel="noopener">${D.icon.ext}Open the other ${w.rest} ${w.rest === 1 ? 'line' : 'lines'} of the test on GitHub</a></p>` : ''}${next}${helpersHTML(s)}`;
+    fillRowCode(sb, {path: s.path, lang: s.lang, hits: s.lines, first, text: (w || s).text, short: code, wide: !!w});
+  }
+  // A row's code box, with room under it for the button that shows the whole file when the page holds that file
+  let rowBoxes = 0;
+  const rowCode = path => `<div class="ex" id="exr-${++rowBoxes}"></div>${D.files[path] ? '<div class="xp"></div>' : ''}`;
+  // What each row's box draws. Its own lines are the ones it shows when the row opens.
+  const rowSources = new WeakMap();
+  function fillRowCode(sb, src) {
+    const ex = sb.querySelector(':scope > .ex');
+    rowSources.set(ex, {...src, start: src.first, end: src.first + src.text.replace(/\s+$/, '').split('\n').length - 1});
+    fillCode(ex, false, false);
+  }
+  // The functions a test calls, under its code. One of the test's own file opens to its code, one of another test file is a link to GitHub.
+  const lineSpan = h => h.start === h.end ? `line ${h.start}` : `lines ${h.start} to ${h.end}`;
+  function helpersHTML(s) {
+    if (!s.helpers) return '';
+    const rows = s.helpers.map(([id, here]) => {
+      const h = D.helpers[id];
+      // A link names the type that holds the function, since its code is not here to show it
+      const name = `<code>${wbr(here || !h.owner || h.name.includes('.') ? h.name : `${h.owner}.${h.name}`)}</code>`;
+      return here ? `<details class="helper" data-h="${id}"><summary aria-keyshortcuts="ArrowRight ArrowLeft">${name}<span class="at">${lineSpan(h)}</span></summary><div class="sb"></div></details>`
+        : `<a class="helper" href="${h.gh}" target="_blank" rel="noopener" aria-keyshortcuts="ArrowLeft">${D.icon.ext}${name}<span class="at">${esc(h.path.split('/').pop())}, ${lineSpan(h)}</span></a>`;
+    }).join('');
+    return `<div class="helpers" role="group" aria-label="Helpers this test calls"><p class="hh" aria-hidden="true">Helpers</p>${rows}${s.helpersMore ? `<p class="more">and ${s.helpersMore} more ${s.helpersMore === 1 ? 'helper' : 'helpers'} not shown</p>` : ''}</div>`;
+  }
+  function fillHelper(det) {
+    const h = D.helpers[det.dataset.h], sb = det.querySelector(':scope > .sb');
+    if (sb.childElementCount) return;
+    sb.innerHTML = `${rowCode(h.path)}
+      <p class="gh">${h.new ? '<span class="newfile">New file</span>' : ''}<a href="${h.gh}" target="_blank" rel="noopener">${D.icon.ext}Open ${lineSpan(h)} on GitHub</a></p>${h.restGh ? `<p class="gh rest"><a href="${h.restGh}" target="_blank" rel="noopener">${D.icon.ext}Open the other ${h.rest} ${h.rest === 1 ? 'line' : 'lines'} of the helper on GitHub</a></p>` : ''}`;
+    fillRowCode(sb, {path: h.path, lang: h.lang, hits: [], first: h.start, text: h.text, wide: true,
+      short: () => codeHTML(h.text, h.start, h.lang, [], h.new ? {} : h)});
   }
   function fillCallers(det) {
     const l = D.nodes[current].look[+det.dataset.k], box = det.querySelector(':scope > .sites');
@@ -268,8 +300,13 @@
   }
   const FILL = {callers: fillCallers, tested: fillTested};
   const LEVEL_ORDER = ['api', 'integration', 'unit'];
+  // The note under the list says what a search by name misses, so a list made only of tests the reader named has none
+  function testedHTML(t, k) {
+    if (!t.total) return `<p class="rel tested none">No test was found by the function's name${t.entry ? " or its controller's name" : ''}. Tests over HTTP can be missing from the search.</p>`;
+    const searched = t.more || t.items.some(([, how]) => how !== 'named');
+    return `<details class="rel tested" data-k="${k}"><summary aria-keyshortcuts="Alt+T ArrowRight ArrowLeft" title="Alt+T">${D.icon.check}<span>${testedSummary(t)}</span><kbd aria-hidden="true">Alt+T</kbd></summary><div class="sites"></div>${searched ? `<p class="scan">${TESTED_SCAN}</p>` : ''}</details>`;
+  }
   function testedSummary(t) {
-    if (!t.total) return `No test names this function${t.entry ? ' or its controller' : ''}`;
     const by = LEVEL_ORDER.filter(v => t.counts[v]).map(v => `${t.counts[v]} ${LEVELS[v]}`).join(', ');
     return `Tested by ${t.total} ${t.total === 1 ? 'test' : 'tests'}, ${by}`;
   }
@@ -286,9 +323,9 @@
       ${l.code ? `<div class="acts">${l.code.new ? '<span class="newfile">New file</span>' : ''}
         <button type="button" class="show" aria-expanded="false" aria-controls="ex-${k}" aria-keyshortcuts="Alt+L Alt+E" title="Alt+L shows the lines, Alt+E shows the whole file" data-k="${k}">${D.icon.code}<span>Show lines ${l.code.start} to ${l.code.end}</span><kbd aria-hidden="true">Alt+L</kbd></button>
         <a href="${l.code.gh}" target="_blank" rel="noopener">${D.icon.ext}Open lines ${l.code.start} to ${l.code.end} on GitHub</a>
-      </div><div class="ex" id="ex-${k}" hidden></div>${D.files[l.code.path] ? '<div class="xp" hidden></div>' : ''}
+      </div><div class="ex" id="ex-${k}" hidden></div>${l.code.whole ? '<div class="xp" hidden></div>' : ''}
       ${l.calls && l.calls.length ? `<details class="rel callers" data-k="${k}"><summary aria-keyshortcuts="Alt+R ArrowRight ArrowLeft" title="Alt+R">${D.icon.flow}<span>Called from ${places(l.calls.length)}${reach(l.calls)}</span><kbd aria-hidden="true">Alt+R</kbd></summary><div class="sites"></div></details>` : ''}
-      ${l.tests ? `<details class="rel tested" data-k="${k}"><summary aria-keyshortcuts="Alt+T ArrowRight ArrowLeft" title="Alt+T">${D.icon.check}<span>${testedSummary(l.tests)}</span><kbd aria-hidden="true">Alt+T</kbd></summary><p class="scan">${TESTED_SCAN}</p><div class="sites"></div></details>` : ''}` : ''}
+      ${l.tests ? testedHTML(l.tests, k) : ''}` : ''}
     </li>`).join('');
     drawer.innerHTML = `<div class="dh">${badge(n)}<h2 id="d-title" tabindex="-1">${wbr(n.title)}</h2>
         <label class="hlsw" title="Highlight changes (Alt+H)"><input type="checkbox" role="switch" data-hl aria-keyshortcuts="Alt+H"${hl ? ' checked' : ''}><span class="trk" aria-hidden="true"></span><span class="lbl">Highlight changes</span><kbd aria-hidden="true">Alt+H</kbd></label>
@@ -307,57 +344,113 @@
       </div>`;
     drawer.scrollTop = 0;
     walked = null;
+    lastBox = null;
   }
-  // The row under a code card's excerpt box, outside its horizontal scroll, that swaps the excerpt and the whole file.
-  const expander = (k, full, count, a, b) => `<button type="button" class="xbtn" aria-expanded="${full}" aria-controls="ex-${k}" aria-keyshortcuts="Alt+E" title="Alt+E" data-x="${k}">${D.icon[full ? 'collapse' : 'expand']}<span>${
-    full ? `Show lines ${a} to ${b} only` : `Show the whole file (${count} lines)`}</span><kbd aria-hidden="true">Alt+E</kbd></button>`;
+  // The row under a card's or a caller, test or helper row's code box, outside its horizontal scroll, that swaps those lines and the whole file.
+  const expander = (id, full, count, a, b, closes) => `<button type="button" class="xbtn" aria-expanded="${full}" aria-controls="${id}" aria-keyshortcuts="Alt+E" title="Alt+E">${D.icon[full ? 'collapse' : 'expand']}<span>${
+    !full ? `Show the whole file (${count} lines)` : closes ? 'Hide the whole file' : `Show ${lineSpan({start: a, end: b})} only`}</span><kbd aria-hidden="true">Alt+E</kbd></button>`;
   const rowOf = ex => ex.nextElementSibling && ex.nextElementSibling.matches('.xp') ? ex.nextElementSibling : null;
-  // Draws a card's excerpt, or its whole file when `full`, into the card's box and tells the line notes about it.
-  // The rows of the first excerpt line keep their place on screen, so the code the card is about does not jump.
-  // What a card's excerpt box draws: its own lines `c` and the whole file `f` they swap with
+  // What a code box draws: its own lines `start` to `end`, drawn by `short` from line `first`, and the file whose whole text they swap with
   function sourceOf(ex) {
+    if (rowSources.has(ex)) return rowSources.get(ex);
     const c = D.nodes[current].look[+ex.id.slice(3)].code;
-    return {c, f: D.files[c.path]};
+    return {...c, hits: [], first: c.start, wide: false, short: () => codeHTML(c.text, c.start, c.lang, [], c)};
   }
+  // The boxes whose whole file Alt+E showed from a closed row or hidden lines, so the way back shuts them. The value says whether the box held the whole file already.
+  const shuts = new WeakMap();
+  // The code box the reader last clicked in or expanded
+  let lastBox = null;
+  function drawButton(ex, full) {
+    const row = rowOf(ex), s = sourceOf(ex);
+    if (!row) return;
+    row.innerHTML = expander(ex.id, full, D.files[s.path].n, s.start, s.end, shuts.has(ex));
+    row.classList.toggle('is-full', full);
+    row.hidden = ex.hidden;
+  }
+  // Closing a row or hiding lines any other way makes the next way back the excerpt
+  const forget = ex => { if (ex && shuts.delete(ex)) drawButton(ex, true); };
+  // Draws a box's own lines, or its whole file when `full`, and tells the line notes about it.
+  // The row of the first own line keeps its place on screen, so the code the box is about does not jump.
   function fillCode(ex, full, keep) {
-    const {c, f} = sourceOf(ex), k = ex.id.slice(3);
-    const mark = () => ex.querySelector(`.ln[data-l="${c.start}"]`);
+    const s = sourceOf(ex), f = D.files[s.path];
+    const mark = () => ex.querySelector(`.ln[data-l="${s.start}"]`);
     const top = keep && mark() ? mark().getBoundingClientRect().top : null;
-    const m = f ? (f.new ? {} : f) : c;
-    if (full) {
-      ex.innerHTML = codeHTML(f.text, f.start || 1, c.lang, [], m, [c.start, c.end]);
-      ex.dataset.start = f.start || 1;
-    } else {
-      ex.innerHTML = codeHTML(c.text, c.start, c.lang, [], c);
-      ex.dataset.start = c.start;
-    }
-    ex.classList.toggle('full', !!full);
-    const row = rowOf(ex);
-    if (row) { row.innerHTML = expander(k, !!full, f.n, c.start, c.end); row.classList.toggle('is-full', !!full); row.hidden = ex.hidden; }
-    ex.dataset.path = c.path; ex.dataset.lang = c.lang;
-    ex.setAttribute('role', 'group'); ex.setAttribute('aria-label', `Code of ${c.path.split('/').pop()}, line numbers add a note`);
+    ex.innerHTML = full ? codeHTML(f.text, 1, s.lang, s.hits, f.new ? {} : f, [s.start, s.end]) : s.short();
+    ex.dataset.start = full ? 1 : s.first;
+    ex.classList.toggle('full', full || s.wide);
+    drawButton(ex, full);
+    ex.dataset.path = s.path; ex.dataset.lang = s.lang;
+    ex.setAttribute('role', 'group'); ex.setAttribute('aria-label', `Code of ${s.path.split('/').pop()}, line numbers add a note`);
     if (top !== null && mark()) drawer.scrollTop += mark().getBoundingClientRect().top - top;
     excerptReady(ex);
   }
-  // Expanding remembers where the card sat in the drawer and scrolls to the card's lines when too little of them shows. Collapsing scrolls the card back to where it sat.
+  // Expanding remembers where the card or row sat in the drawer and scrolls to its own lines when too little of them shows. Collapsing scrolls it back to where it sat.
   let expansions = 0;
-  function toggleWhole(btn) {
+  const holderOf = ex => ex.closest('details.helper, details.site, .looks > li');
+  const offsetOf = el => el.getBoundingClientRect().top - drawer.getBoundingClientRect().top;
+  const scrollBack = (holder, sat) => scrollDrawer(drawer.scrollTop + offsetOf(holder) - sat);
+  // Puts focus on the first of the box's own lines and brings them into view
+  function enterWhole(ex) {
+    const c = sourceOf(ex), holder = holderOf(ex);
+    // A card stays the current one when its lines are hidden and focus is lost with them
+    if (holder.matches('li')) walked = holder;
+    lastBox = ex;
+    ex.dataset.expansion = ++expansions;
+    const g = ex.querySelector(`.gl[data-l="${c.start}"]`); ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1); g.tabIndex = 0; g.focus({preventScroll: true});
+    const first = ex.querySelector(`.ln[data-l="${c.start}"]`);
+    reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));
+  }
+  // `sat` is where the card or row sat before this press, when the caller has opened it since
+  function toggleWhole(btn, sat) {
     land();
-    const ex = drawer.querySelector('#ex-' + btn.dataset.x), {c} = sourceOf(ex);
-    const card = ex.closest('li');
-    const full = btn.getAttribute('aria-expanded') !== 'true';
-    const sat = card.getBoundingClientRect().top - drawer.getBoundingClientRect().top;
+    const ex = drawer.querySelector('#' + btn.getAttribute('aria-controls'));
+    const holder = holderOf(ex), full = btn.getAttribute('aria-expanded') !== 'true';
+    if (!full && shuts.has(ex)) { shutWhole(ex); return; }
+    const before = sat ?? offsetOf(holder);
     fillCode(ex, full, true);
     if (full) {
-      ex.dataset.sat = sat; ex.dataset.expansion = ++expansions;
-      const g = ex.querySelector(`.gl[data-l="${c.start}"]`); ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1); g.tabIndex = 0; g.focus({preventScroll: true});
-      const first = ex.querySelector(`.ln[data-l="${c.start}"]`);
-      reveal(first, first, ex.querySelector(`.ln[data-l="${c.end}"]`));
+      ex.dataset.sat = before;
+      enterWhole(ex);
     } else {
+      lastBox = ex;
       rowOf(ex).querySelector('.xbtn').focus({preventScroll: true});
-      if (ex.dataset.sat) scrollDrawer(drawer.scrollTop + card.getBoundingClientRect().top - drawer.getBoundingClientRect().top - ex.dataset.sat);
+      if (ex.dataset.sat) scrollBack(holder, ex.dataset.sat);
       delete ex.dataset.sat;
     }
+  }
+  // Shows the whole file of a closed row or of hidden lines. `show` opens `holder`, the row or the card, and returns its code box.
+  function openWhole(holder, show) {
+    land();
+    const sat = offsetOf(holder), ex = show();
+    const btn = rowOf(ex).querySelector('.xbtn'), wasFull = btn.getAttribute('aria-expanded') === 'true';
+    shuts.set(ex, wasFull);
+    if (!wasFull) { toggleWhole(btn, sat); return; }
+    ex.dataset.sat = sat;
+    drawButton(ex, true);
+    lastBox = ex;
+    if (holder.matches('details')) revealOpened(holder);
+    else enterWhole(ex);
+  }
+  // Rows closed by a way back, whose summary stays where the scroll puts it
+  const quiet = new WeakSet();
+  function shutWhole(ex) {
+    const holder = holderOf(ex), sat = ex.dataset.sat, wasFull = shuts.get(ex);
+    shuts.delete(ex);
+    delete ex.dataset.sat;
+    if (wasFull) drawButton(ex, true);
+    else fillCode(ex, false, false);
+    let to;
+    if (holder.matches('details')) {
+      quiet.add(holder);
+      holder.open = false;
+      to = holder.querySelector(':scope > summary');
+    } else {
+      toggleCode(holder.querySelector('.show'), false);
+      to = holder.querySelector('h4');
+      walked = holder;
+    }
+    to.focus({preventScroll: true});
+    scrollBack(holder, sat);
   }
   const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   // A smooth scroll keeps moving the drawer for a while, so a measure taken meanwhile is wrong. `aim` is where the last scroll is headed, and land() jumps there before the next measure.
@@ -386,7 +479,8 @@
     const whole = det.querySelector(':scope > .sb > .ex.full');
     if (!whole) { const s = det.querySelector(':scope > summary'); reveal(s, det, det); return; }
     if (whole.getBoundingClientRect().height <= visibleHeight() - 12) { reveal(whole.querySelector('.ln'), whole, whole, true); return; }
-    const s = D.sites[det.dataset.s], call = whole.querySelector(`.ln[data-l="${s.start}"]`);
+    // A helper opens from its first line, a test from the line of the call
+    const s = D.sites[det.dataset.s] || D.helpers[det.dataset.h], call = whole.querySelector(`.ln[data-l="${s.start}"]`);
     reveal(call, call, whole.querySelector(`.ln[data-l="${s.end}"]`));
   }
   const showSummary = det => { const s = det.querySelector(':scope > summary'); reveal(s, s, s, true); };
@@ -404,13 +498,170 @@
     const open = btn.getAttribute('aria-expanded') !== 'true';
     ex.hidden = !open;
     if (rowOf(ex)) rowOf(ex).hidden = !open;
+    if (open) lastBox = ex;
+    else forget(ex);
     btn.setAttribute('aria-expanded', open);
     btn.querySelector('span').textContent = `${open ? 'Hide' : 'Show'} lines ${l.code.start} to ${l.code.end}`;
     if (open && reveal) revealCode(btn);
   }
+  // ---- Cmd+click to a declaration ----------------------------------------------------------------------
+  // `D.nav` holds one table of targets, `[path, first line, last line]`, and per file a flat list of line, column, length and target
+  // number, the column counted from the line's first character that is no space. A box wraps its linked names as it is drawn.
+  const NAV = D.nav || {targets: [], links: {}};
+  const MAC = /Mac|iP(hone|ad|od)/.test(navigator.platform);
+  const navByLine = new Map();
+  function linksOf(path) {
+    if (!navByLine.has(path)) {
+      const by = new Map(), v = NAV.links[path] || [];
+      for (let i = 0; i < v.length; i += 4) {
+        if (!by.has(v[i])) by.set(v[i], []);
+        by.get(v[i]).push(v.slice(i + 1, i + 4));
+      }
+      navByLine.set(path, by);
+    }
+    return navByLine.get(path);
+  }
+  // Wraps `size` characters from `at` of a row's code, which the highlighter may have split into several spans
+  function wrapName(cell, at, size, target) {
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(), seen = 0; node; node = walker.nextNode()) {
+      const n = node.data.length;
+      if (at < seen + n) {
+        if (at - seen + size > n) return;
+        const name = node.splitText(at - seen);
+        name.splitText(size);
+        const span = document.createElement('span');
+        span.className = 'nv';
+        span.dataset.t = target;
+        name.replaceWith(span);
+        span.append(name);
+        return;
+      }
+      seen += n;
+    }
+  }
+  function linkify(ex) {
+    const by = linksOf(ex.dataset.path);
+    if (!by.size || ex.querySelector('.nv')) return;
+    for (const row of ex.querySelectorAll('.ln[data-l]')) {
+      const found = by.get(+row.dataset.l);
+      if (!found) continue;
+      const cell = row.querySelector('.cl'), lead = cell.textContent.length - cell.textContent.trimStart().length;
+      for (const [col, size, target] of found) wrapName(cell, lead + col, size, target);
+    }
+  }
+  document.addEventListener('prf:excerpt', ev => linkify(ev.detail));
+
+  // The jumps the reader is inside, oldest first. A jump within its own box keeps the view and remembers the scroll, one to
+  // another file keeps the drawer's own nodes aside, so going back puts the very same view back.
+  const trail = [];
+  // A step back under way until popstate comes. A second history.back() before that would take one step too many, out of the page after the first jump
+  let stepping = false;
+  const stepBack = () => { if (!stepping) { stepping = true; history.back(); } };
+  let fileViews = 0;
+  const historyTrail = () => (history.state && history.state.nav) || [];
+  const rowAt = (ex, line) => ex.querySelector(`.ln[data-l="${line}"]`);
+  const githubAt = ([path, a, b]) => `${D.repo}${path}#L${a}${b > a ? `-L${b}` : ''}`;
+  function focusLine(ex, line) {
+    const g = ex.querySelector(`.gl[data-l="${line}"]`);
+    if (!g) return;
+    ex.querySelectorAll('.gl[tabindex="0"]').forEach(b => b.tabIndex = -1);
+    g.tabIndex = 0;
+    g.focus({preventScroll: true});
+  }
+  // Puts the declaration's first line just under the header
+  function showLine(ex, line) {
+    const head = drawer.querySelector('.dh');
+    drawer.scrollTop += rowAt(ex, line).getBoundingClientRect().top - drawer.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - 12;
+  }
+  const backName = from => from.view ? from.view : D.nodes[current].title;
+  function fileView(target, from) {
+    const [path, a, b] = NAV.targets[target], f = D.files[path], name = path.split('/').pop(), lang = path.endsWith('.java') ? 'java' : 'kotlin';
+    const id = `fv-${++fileViews}`;
+    drawer.innerHTML = `<div class="dh fvh"><button type="button" class="back" data-back aria-keyshortcuts="Escape Alt+E" title="Back to ${esc(from.label)} (Esc)">${D.icon.prev}<span>Back to ${esc(from.label)}</span><kbd aria-hidden="true">Esc</kbd></button>
+        <label class="hlsw" title="Highlight changes (Alt+H)"><input type="checkbox" role="switch" data-hl aria-keyshortcuts="Alt+H"${hl ? ' checked' : ''}><span class="trk" aria-hidden="true"></span><span class="lbl">Highlight changes</span><kbd aria-hidden="true">Alt+H</kbd></label>
+        <button type="button" class="ib" data-close aria-label="Close the panel">${D.icon.close}</button>
+        <h2 id="d-title" tabindex="-1">${wbr(name)}</h2></div>
+      <div class="db"><p class="dsub">${esc(path.slice(0, -name.length - 1))}</p>
+        <ul class="files"><li><a href="${githubAt(NAV.targets[target])}" target="_blank" rel="noopener">${D.icon.ext}Open ${lineSpan({start: a, end: b})} on GitHub</a></li></ul>
+        <div class="ex" id="${id}"></div></div>`;
+    const ex = drawer.querySelector('#' + id);
+    rowSources.set(ex, {path, lang, hits: [], first: 1, start: a, end: b, wide: true, short: () => codeHTML(f.text, 1, lang, [], f.new ? {} : f, [a, b])});
+    fillCode(ex, false, false);
+    drawer.scrollTop = 0;
+    showLine(ex, a);
+    lastBox = ex;
+    walked = null;
+    focusLine(ex, a);
+  }
+  // Follows target number `target` from the code box `ex`. `line` is the line of the name, where focus returns to.
+  // With `replay` the history already holds the jump, and a step forward opens it from the box last used
+  function follow(target, ex, line, replay = false) {
+    const [path, a, b] = NAV.targets[target];
+    const here = ex && ex.dataset.path === path && rowAt(ex, a);
+    if (!here && !D.files[path]) { if (!replay) window.open(githubAt(NAV.targets[target]), '_blank', 'noopener'); return; }
+    land();
+    if (ex && line) focusLine(ex, line);
+    const step = {target, scroll: drawer.scrollTop, focus: document.activeElement, box: ex, lastBox, walked,
+      sideways: ex ? [...drawer.querySelectorAll('.ex')].map(e => [e, e.scrollLeft]) : [], view: trail.length ? trail.at(-1).title : ''};
+    step.title = here ? step.view : path.split('/').pop();
+    if (!replay) history.pushState({nav: [...trail.map(s => s.target), target]}, '', location.href);
+    if (here) {
+      step.marked = [...ex.querySelectorAll('.ln[data-l]')].filter(r => +r.dataset.l >= a && +r.dataset.l <= b);
+      trail.push(step);
+      step.marked.forEach(r => r.classList.add('to'));
+      showLine(ex, a);
+      focusLine(ex, a);
+    } else {
+      step.label = step.view || D.nodes[current].title;
+      step.nodes = [...drawer.childNodes];
+      drawer.replaceChildren();
+      trail.push(step);
+      fileView(target, step);
+    }
+  }
+  function back() {
+    const step = trail.pop();
+    if (!step) return;
+    land();
+    if (step.marked) step.marked.forEach(r => r.classList.remove('to'));
+    else {
+      drawer.replaceChildren(...step.nodes);
+      // Notes saved in the view just left are drawn here too
+      drawer.querySelectorAll('.ex').forEach(e => { if (e.childElementCount) excerptReady(e); });
+      step.sideways.forEach(([e, left]) => { e.scrollLeft = left; });
+      drawer.querySelectorAll('input[data-hl]').forEach(i => { i.checked = hl; });
+    }
+    drawer.scrollTop = step.scroll;
+    ({lastBox, walked} = step);
+    if (step.focus && step.focus.isConnected) step.focus.focus({preventScroll: true});
+  }
+  // Brings the drawer to the jumps a history entry holds
+  function retrace(want) {
+    let same = 0;
+    while (same < trail.length && same < want.length && trail[same].target === want[same]) same++;
+    while (trail.length > same) back();
+    for (const target of want.slice(trail.length)) follow(target, lastBox && lastBox.isConnected ? lastBox : null, null, true);
+  }
+  // Leaving the card or the drawer drops the jumps, and the card is drawn anew
+  const dropTrail = () => { const had = trail.length; trail.length = 0; return had; };
+
+  // The names are underlined only while the key is held, and a click without it does what it always did
+  const held = ev => MAC ? ev.metaKey : ev.ctrlKey;
+  const holding = on => document.body.classList.toggle('jumping', on);
+  ['keydown', 'keyup', 'mousemove'].forEach(t => document.addEventListener(t, ev => holding(held(ev)), {passive: true}));
+  window.addEventListener('blur', () => holding(false));
+  document.addEventListener('click', ev => {
+    const name = held(ev) && ev.target.closest('.nv');
+    if (!name) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    follow(+name.dataset.t, name.closest('.ex'), +name.closest('.ln').dataset.l);
+  }, true);
+
   function open(id, focus = true) {
     if (!D.nodes[id]) return;
-    if (current !== id) render(id);
+    if (dropTrail() || current !== id) render(id);
     current = id;
     document.querySelectorAll('.node').forEach(n => n.setAttribute('aria-expanded', n.dataset.id === id));
     drawer.classList.add('open');
@@ -420,6 +671,7 @@
   }
   function close() {
     if (!current) return;
+    dropTrail();
     drawer.classList.remove('open');
     document.querySelectorAll('.node').forEach(n => n.setAttribute('aria-expanded', 'false'));
     const back = opener || nodeEls(current)[0];
@@ -427,7 +679,7 @@
     light();
     back && back.focus({preventScroll: true});
   }
-  const go = id => { if (location.hash !== '#' + id) history.pushState(null, '', '#' + id); open(id); };
+  const go = id => { if (location.hash !== '#' + id || historyTrail().length) history.pushState(null, '', '#' + id); open(id); };
   const shut = () => { if (location.hash) history.pushState(null, '', location.pathname + location.search); close(); };
 
   // One place flips the switch, whether it was clicked or Alt+H was pressed, so the page, the remembered value and every switch agree
@@ -446,32 +698,47 @@
     ev.preventDefault();
     setHl(!hl);
   });
-  // Alt+E acts on the excerpt that holds focus, else on the held card's, showing its lines first when they are hidden, else on the one with the most room on screen in the open drawer
+  // Alt+E acts on the caller, test or helper row that holds focus, the innermost one, opening it first when it is closed. Else on the excerpt that holds focus, else on the focused card's, else on the box last clicked in or expanded while it is on screen, else on the card walked to last, else on the one with the most room on screen in the open drawer. A card's hidden lines are shown first.
   const roomOf = ex => { const r = ex.getBoundingClientRect(), d = drawer.getBoundingClientRect(); return Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top); };
+  const showing = ex => !ex.hidden && !ex.closest('details:not([open])');
+  const onScreen = ex => showing(ex) && roomOf(ex) > 0;
+  // The box a card answers Alt+E with, hidden or not. Null when its lines are hidden and it has no whole file, so no other box is acted on, and undefined when another box should be.
+  function cardBox(card) {
+    const show = card && card.querySelector('.show');
+    if (!show) return;
+    const own = card.querySelector(':scope > .ex');
+    if (rowOf(own)) return own;
+    if (show.getAttribute('aria-expanded') !== 'true') return null;
+  }
   document.addEventListener('keydown', ev => {
     if (ev.code !== 'KeyE' || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.repeat || typing(ev.target) || !current) return;
-    // A test row already shows its whole method, so the key does nothing there
-    if (ev.target.closest && ev.target.closest('details.tested details.site')) return;
+    // In the file view of a jump, the whole file already shows, so the key goes back as it does from a card's whole file
+    if (drawer.querySelector('[data-back]')) { ev.preventDefault(); stepBack(); return; }
     land();
+    // The card's own excerpt is left alone while a row holds focus, a link to another file included
+    const at = ev.target.closest && ev.target.closest('details.helper, a.helper, details.site');
+    if (at) { if (wholeRow(at)) ev.preventDefault(); return; }
     const mine = ev.target.closest && ev.target.closest('.ex');
-    const cards = [...drawer.querySelectorAll('.looks > li > .ex:not([hidden])')].filter(rowOf);
-    // On a held card whose lines are still hidden, one press shows them and swaps to the whole file
-    const held = cardHeld(), show = held && held.querySelector('.show');
-    if (show && show.getAttribute('aria-expanded') !== 'true' && !mine) {
-      const ex = held.querySelector('.ex');
-      if (!rowOf(ex)) return;
-      ev.preventDefault();
-      toggleCode(show, false);
-      toggleWhole(rowOf(ex).querySelector('.xbtn'));
-      return;
-    }
-    const own = held && held.querySelector(':scope > .ex:not([hidden])');
-    const ex = mine && rowOf(mine) ? mine : own && rowOf(own) ? own : cards.map(e => [roomOf(e), e]).filter(([r]) => r > 0).sort((a, b) => b[0] - a[0]).map(([, e]) => e)[0];
+    const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest('.looks > li');
+    const last = lastBox && rowOf(lastBox) && onScreen(lastBox) ? lastBox : undefined;
+    let ex = mine && rowOf(mine) && showing(mine) ? mine : focused ? cardBox(focused) : last;
+    if (ex === undefined) ex = cardBox(walked);
+    if (ex === undefined) ex = [...drawer.querySelectorAll('.ex')].filter(e => rowOf(e) && onScreen(e)).sort((a, b) => roomOf(b) - roomOf(a))[0];
     if (!ex) return;
     ev.preventDefault();
-    toggleWhole(rowOf(ex).querySelector('.xbtn'));
+    const hidden = ex.hidden && ex.closest('.looks > li');
+    if (hidden) openWhole(hidden, () => { toggleCode(hidden.querySelector('.show'), false); return ex; });
+    else toggleWhole(rowOf(ex).querySelector('.xbtn'));
   });
-  // Alt+Up and Alt+Down walk each card title, then its "Called from" summary, open or closed, then each caller while the list is open, then its "Tested by" summary and tests the same way. Alt+Shift+Up and Alt+Shift+Down walk the titles alone and are the only keys that accept Shift.
+  // False when the row has no whole file to show
+  function wholeRow(row) {
+    const s = D.sites[row.dataset.s] || D.helpers[row.dataset.h];
+    if (!s || !D.files[s.path]) return false;
+    if (row.open) toggleWhole(row.querySelector(':scope > .sb > .xp > .xbtn'));
+    else openWhole(row, () => { row.open = true; fillRow(row); return row.querySelector(':scope > .sb > .ex'); });
+    return true;
+  }
+  // Alt+Up and Alt+Down walk each card title, then its "Called from" summary, open or closed, then each caller while the list is open, then its "Tested by" summary and tests the same way, an open test followed by its helpers. Alt+Shift+Up and Alt+Shift+Down walk the titles alone and are the only keys that accept Shift.
   // Alt+L, Alt+R and Alt+T act on the current card, Alt+P and Alt+N press Previous and Next. Alt+C is taken by the claude.ai viewer before the page sees it.
   // The current card holds focus, a caller included, else it is the last one walked to, else the first.
   const cardsOf = () => [...drawer.querySelectorAll('.looks > li')];
@@ -490,18 +757,23 @@
   };
   // The toggle event fires later, so fill the list here and an Alt+Down right after finds it
   const setRel = (d, open) => { const was = d.open; d.open = open; if (open) { fillRel(d); if (!was) revealOpened(d); } };
-  const openSite = site => { site.open = true; fillSite(site); revealOpened(site); };
+  const fillRow = row => row.classList.contains('helper') ? fillHelper(row) : fillSite(row);
+  const openSite = site => { site.open = true; fillRow(site); revealOpened(site); };
   const fillRel = d => FILL[d.classList.contains('tested') ? 'tested' : 'callers'](d);
   const ALT_SHIFT_KEYS = {ArrowDown: 1, ArrowUp: 1};
-  // Page order: each card's title, its "Called from" summary, then its callers while the list is open, then its "Tested by" summary and its tests
+  // Page order: each card's title, its "Called from" summary, then its callers while the list is open, then its "Tested by" summary and its tests, each open test followed by its helpers
+  const HELPERS = 'details.rel[open] > .sites > details.site[open] > .sb > .helpers';
+  const STOPS = `details.rel > summary, details.rel[open] > .sites > details.site > summary, ${HELPERS} > details.helper > summary, ${HELPERS} > a.helper`;
   const stopsOf = cardsOnly => cardsOf().flatMap(c => [c.querySelector('h4'),
-    ...(cardsOnly ? [] : [...c.querySelectorAll('details.rel > summary, details.rel[open] > .sites > details.site > summary')])]);
+    ...(cardsOnly ? [] : [...c.querySelectorAll(STOPS)])]);
   function step(d, cardsOnly, scroll = true) {
     const stops = stopsOf(cardsOnly), held = cardHeld(), at = document.activeElement;
     let i = -1;
     if (held) {
       const mine = at && at.closest && at.closest('details.rel > .sites > details.site');
+      const helper = at && at.closest && at.closest('.helpers > details.helper, .helpers > a.helper');
       const here = cardsOnly ? held.querySelector('h4')
+        : helper ? (helper.matches('a') ? helper : helper.querySelector(':scope > summary'))
         : mine ? mine.querySelector(':scope > summary')
         : at && at.matches && at.matches('details.rel > summary') ? at : held.querySelector('h4');
       i = stops.indexOf(here);
@@ -518,12 +790,24 @@
     ev.preventDefault();
     act(ev);
   });
-  // Bare Right and Left act on a card title (show or hide its lines), the "Called from" and "Tested by" summaries (open or close them, and Right on an open list opens its first caller and moves there) and a caller (open or close it, and once it is closed Left closes the whole list). Elsewhere the arrows keep scrolling
+  // Bare Right and Left act on a card title (show or hide its lines), the "Called from" and "Tested by" summaries (open or close them, and Right on an open list opens its first caller and moves there) and a caller (open or close it, and once it is closed Left closes the whole list). A helper row opens and closes the same way, and Left on a closed one or a link closes its test. Elsewhere the arrows keep scrolling
   document.addEventListener('keydown', ev => {
     if ((ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || !current) return;
     const t = ev.target, right = ev.key === 'ArrowRight';
     if (!t.matches || !drawer.contains(t)) return;
-    if (t.matches('details.site > summary')) {
+    if (t.matches('.helpers > details.helper > summary, .helpers > a.helper')) {
+      const row = t.matches('a') ? null : t.parentElement;
+      if (right && !row) return;
+      ev.preventDefault();
+      if (right && !row.open) openSite(row);
+      else if (right || (row && row.open)) row.open = right;
+      else {
+        // Left on a closed helper closes its test, as Left on a closed test closes the list
+        const test = t.closest('details.site');
+        test.open = false;
+        test.querySelector(':scope > summary').focus({preventScroll: true});
+      }
+    } else if (t.matches('details.site > summary')) {
       ev.preventDefault();
       const site = t.parentElement;
       if (!right && !site.open) {
@@ -549,13 +833,16 @@
   // The toggle event comes after the code that opened a section, so only a click on its summary is left to the listener below. Script that opens one reveals it itself, and a drawer that renders opens none.
   let clicked = null;
   document.addEventListener('click', ev => {
-    const sum = ev.target.closest('details.rel > summary, details.site > summary');
+    const box = ev.target.closest('.ex');
+    if (box) lastBox = box;
+    const sum = ev.target.closest('details.rel > summary, details.site > summary, details.helper > summary');
     if (sum) clicked = sum.parentElement;
     const node = ev.target.closest('.node');
     if (node) { opener = node; go(node.dataset.id); return; }
     const to = ev.target.closest('[data-go]');
     if (to) { go(to.dataset.go); return; }
     if (ev.target.closest('[data-close]')) { shut(); return; }
+    if (ev.target.closest('[data-back]')) { stepBack(); return; }
     const show = ev.target.closest('.show');
     if (show) { toggleCode(show); return; }
     const xb = ev.target.closest('.xbtn');
@@ -567,21 +854,30 @@
   });
   document.addEventListener('toggle', ev => {
     const det = ev.target;
-    if (!det.matches || !det.matches('details.rel, details.site')) return;
+    if (!det.matches || !det.matches('details.rel, details.site, details.helper')) return;
     const byClick = clicked === det;
     clicked = null;
     // A click closes with the pointer already on the summary, so only a key brings it back into view
-    if (!det.open) { if (!byClick && drawer.contains(det)) showSummary(det); return; }
+    if (!det.open) {
+      forget(det.querySelector(':scope > .sb > .ex'));
+      if (!quiet.delete(det) && !byClick && drawer.contains(det)) showSummary(det);
+      return;
+    }
     if (det.matches('details.rel')) fillRel(det);
-    else fillSite(det);
+    else { fillRow(det); lastBox = det.querySelector(':scope > .sb > .ex'); }
     if (byClick) revealOpened(det);
   }, true);
-  // Esc collapses a whole file back to the card's lines, the held card's first, else the one expanded last, and closes the drawer when no whole file shows
+  // Esc goes back one jump first. After the jumps it takes a whole file back the way its button does, the focused row's first, then the focused box's, the held card's, and the one expanded last. It closes the drawer when no whole file shows.
+  const wholes = scope => [...scope.querySelectorAll('.xp.is-full')].map(x => x.previousElementSibling).filter(showing);
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape' || !current || (ev.target.closest && ev.target.closest('.nc, #tray'))) return;
-    const held = cardHeld(), wide = '.ex.full:not([hidden]):has(+ .xp)';
-    const ex = (ev.target.closest && ev.target.closest('.ex.full:has(+ .xp)')) || (held && held.querySelector(wide)) || [...drawer.querySelectorAll(wide)].sort((a, b) => b.dataset.expansion - a.dataset.expansion)[0];
-    if (ex && rowOf(ex)) { ev.preventDefault(); toggleWhole(rowOf(ex).querySelector('.xbtn')); return; }
+    if (trail.length) { ev.preventDefault(); if (!ev.repeat) stepBack(); return; }
+    const held = cardHeld(), t = ev.target;
+    const row = t.closest && t.closest('details.helper, details.site');
+    const own = row && row.querySelector(':scope > .sb > .ex:has(+ .xp.is-full)');
+    const near = t.closest && t.closest('.ex:has(+ .xp.is-full)');
+    const ex = (own && showing(own) && own) || (near && showing(near) && near) || (held && wholes(held)[0]) || wholes(drawer).sort((a, b) => b.dataset.expansion - a.dataset.expansion)[0];
+    if (ex) { ev.preventDefault(); toggleWhole(rowOf(ex).querySelector('.xbtn')); return; }
     shut();
   });
   // Walking the map. One box holds tabindex 0 and follows focus, so Tab reaches the map in one stop. Alt+Shift and an arrow move to the nearest box that way, measured between box centres on screen, and only while focus is outside the drawer, where Alt+Shift+Up and Down keep stepping card titles. Right and Enter open the focused box, Left closes it
@@ -632,7 +928,14 @@
   map.addEventListener('pointerleave', () => { hovered = null; light(); });
   map.addEventListener('focusin', ev => { const n = ev.target.closest('.node'); if (n) { hovered = n.dataset.id; light(); } });
   map.addEventListener('focusout', () => { hovered = null; light(); });
-  window.addEventListener('popstate', () => { const id = location.hash.slice(1); D.nodes[id] ? open(id, false) : close(); });
+  // Opening a card drops the jumps, so a step within the same card only retraces them
+  window.addEventListener('popstate', () => {
+    stepping = false;
+    const id = location.hash.slice(1);
+    if (!D.nodes[id]) { close(); return; }
+    if (current !== id) open(id, false);
+    retrace(historyTrail());
+  });
   // The drawer's width, set by dragging its left edge or with the arrow keys, kept per viewer when the browser lets it
   const W_KEY = 'pr-focus-drawer-width', grip = document.getElementById('grip');
   const dflt = () => Math.min(1200, Math.max(560, innerWidth * .72));

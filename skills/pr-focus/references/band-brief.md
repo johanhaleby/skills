@@ -40,6 +40,8 @@ Every lock hit of your files gets its own look, on top of the one to three. `kin
 One to three looks per file. `code` is one of {"block": "<declaration>"}, {"around": "<text of one line>"} inside a body or
 {"section": "<markdown heading>"}, never a line range. `block` and `around` are regular expressions, so write a short part of
 the line, such as `fun takeFor`, and escape `(`, `[`, `.`, `?` and `*`.
+A look whose `code` opens on a function that no test calls, such as a framework bean or a private helper, may still be tested from outside, over HTTP or through the running application. Find it with `git grep -w <function> <head>` over the test files, and when that shows no call, search the tests for what reaches the function, such as the paths, headers and errors it handles. Read each test method you find, and give the look "named_tests": [{"path": "<test file>", "method": "<method name>", "how": "over HTTP"}] with only the methods whose assertions check what the look's text describes. `how` says in two or three words how the test reaches the code. A look where you read none has no `named_tests`.
+
 `why` says what a claim with no candidate is: {"no_choice": "..."} when it states no choice, or {"unwritten": true, "about": "the choice"}.
 `linked` is true on an adr or doc candidate when the change adds that file or names it in `mentions` of sources.json.
 Give every candidate you find. The script picks one per claim by the order in references/why-rule.md, "Choosing the source".

@@ -97,7 +97,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .map.focus :is(.e,.tr).on.uses{stroke:var(--inw)}.map.focus :is(.e,.tr).on.usedby{stroke:var(--outw)}
 .map.focus .e.cyc{opacity:.3}.map.focus .e.cyc.on{opacity:1;stroke:var(--cyc)}
 .map.focus .node{opacity:.4}
-.map.focus .node.lit,.map.focus .node.rel{opacity:1}
+.map.focus .node.lit,.map.focus .node.near{opacity:1}
 
 /* the drawer */
 .drawer{position:fixed;top:0;right:0;bottom:0;width:var(--dw,clamp(560px,72vw,1200px));background:var(--bg);border-left:1px solid var(--line);box-shadow:-24px 0 48px -24px rgb(0 0 0/.35);z-index:20;overflow-y:auto;overscroll-behavior:contain;transform:translateX(104%);visibility:hidden;transition:transform .5s var(--ease),visibility 0s linear .5s}
@@ -201,6 +201,7 @@ td small a,td .file a{overflow-wrap:anywhere}td small{display:block}td ul{margin
 .rel>summary::-webkit-details-marker,.site>summary::-webkit-details-marker{display:none}
 .rel>summary{font-weight:600;font-size:14.5px;padding:6px 8px;margin:0 -8px}
 .rel>summary svg{width:16px;height:16px;flex:none}
+.rel>summary span{flex:1;min-width:0}
 .rel>summary:hover,.site>summary:hover{background:var(--r5)}
 .rel>summary:focus-visible,.site>summary:focus-visible{outline:2px solid var(--inw);outline-offset:2px}
 .rel>summary:focus,.site>summary:focus{outline:2px solid var(--inw);outline-offset:2px}
@@ -215,13 +216,31 @@ td small a,td .file a{overflow-wrap:anywhere}td small{display:block}td ul{margin
 .ln{margin-left:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .entry{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:color-mix(in oklab,var(--inw) 16%,transparent);color:var(--ink)}
 .sb>.ex{margin:4px -10px 0;border-radius:0}
-/* a test row's expander sits under the excerpt, inside the row's border, as a code card's does inside the card's */
+/* a row's expander sits under its code, inside the row's border, as a code card's does inside the card's */
+.sb>.xp{margin:0 -10px;border-radius:0;border-bottom:1px solid var(--line)}
 .sb>.gh{font-size:13.5px;margin:8px 0}
 .sb>.gh a{display:inline-flex;align-items:center;gap:6px}
 .sb>.gh svg{width:15px;height:15px}
 .start{font-size:13.5px;color:var(--mute);margin:6px 0 10px}
+/* The helpers a test calls are part of its row and quieter than its code: hairline rows with no box of their own */
+.helpers{margin:10px -10px 2px;padding:0 10px;border-top:1px solid var(--line)}
+.hh{margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--mute)}
+.helper>summary,a.helper{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:32px;padding:4px 0;border-radius:7px;cursor:pointer;list-style:none;color:inherit;text-decoration:none}
+.helper>summary::-webkit-details-marker{display:none}
+.helper>summary::before{content:"";width:6px;height:6px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .18s var(--ease);flex:none;margin:0 3px 0 1px}
+.helper[open]>summary::before{transform:rotate(45deg)}
+.helper code{font-size:13px;overflow-wrap:anywhere;min-width:0}
+.helper .at{margin-left:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+a.helper svg{width:12px;height:12px;flex:none;color:var(--mute)}
+a.helper:hover code{text-decoration:underline}
+.helper>summary:hover,a.helper:hover{background:var(--r5)}
+.helper>summary:focus,a.helper:focus{outline:2px solid var(--inw);outline-offset:2px}
+.helper>.sb>.ex{border-top:1px solid var(--line)}
+@media (pointer:coarse){.helper>summary,a.helper{min-height:44px}}
 .scan,.more{font-size:13px;color:var(--mute);margin:8px 0 0;max-width:68ch}
 .rel.tested{margin-top:10px}
+.looks p.scan{margin:8px 0 0}
+.looks p.rel.tested.none{margin-bottom:0;max-width:none;font-size:13px;color:var(--mute)}
 
 /* groups, why lines */
 .grp{display:flex;align-items:baseline;gap:10px;padding:20px 0 0;margin-top:10px;border-top:2px solid var(--ink)}
@@ -401,3 +420,18 @@ body.has-notes main{padding-bottom:80px}
 @keyframes cl-pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.cl-banner,.cl-banner[data-state=sending] .cl-dot{animation:none}}
 @media (max-width:640px){.cl-x{min-width:44px;min-height:44px}}
+
+/* Cmd+click to a declaration. The names with a target show only while the key is held. */
+.jumping .nv{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;cursor:pointer}
+.jumping .nv:hover{text-decoration-thickness:2px}
+.ex .ln.to .gl{color:var(--ink);font-weight:600}
+.ex .ln.to .cl{box-shadow:inset 3px 0 0 var(--ink)}
+.dh.fvh{flex-wrap:wrap;row-gap:8px}
+.dh.fvh h2{order:1;flex-basis:100%;font-size:clamp(18px,2vw,22px)}
+.fvh .back{display:inline-flex;align-items:center;gap:6px;min-height:38px;max-width:100%;margin-right:auto;padding:6px 12px 6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font:inherit;font-size:14px;font-weight:600;color:var(--ink)}
+.fvh .back:hover{border-color:var(--ink)}
+.fvh .back svg{width:18px;height:18px;flex:none}
+.fvh .back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fvh .back kbd{flex:none}
+.db>.ex[id^="fv-"]{margin:12px 0 0;border:1px solid var(--line);border-radius:10px}
+@media (max-width:640px){.fvh .back{flex:1 1 calc(100% - 50px);order:-2;margin-right:0}.fvh .back kbd{display:none}.fvh .ib{order:-1}.fvh .hlsw{order:2}}

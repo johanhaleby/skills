@@ -118,7 +118,7 @@
   first.click();
   await wait(150);
   check('a click on a box opens the drawer', drawer.classList.contains('open'));
-  check('the drawer has a summary, looks, chips, and previous or next', !!drawer.querySelector('.sum') && drawer.querySelectorAll('.looks > li').length > 0 && (!linked || drawer.querySelectorAll('.chips .chip').length > 0) && !!drawer.querySelector('.nx, button[data-go] > span'));
+  check('the drawer has a summary, looks, chips, and previous or next', !!drawer.querySelector('.sum') && drawer.querySelectorAll('.looks > li').length > 0 && (!linked || drawer.querySelectorAll('.chips .chip').length > 0) && (ids.length < 2 || !!drawer.querySelector('.nx, button[data-go] > span')));
   document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
   await wait(100);
   check('Escape closes the drawer', !drawer.classList.contains('open'));

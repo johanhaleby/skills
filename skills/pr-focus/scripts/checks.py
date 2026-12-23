@@ -201,7 +201,7 @@ def compute(src, files, edges):
     """The three facts for a git source, and what each took. `files` is facts["files"] and `edges` is facts["edges"]."""
     repo, head, base = src.cwd, src.head, src.base_source().head
     timings = {}
-    live = [f for f in files if f["kind"] != "test" and f["status"] != "D"]
+    live = [f for f in files if f["kind"] != "test" and not f.get("test") and f["status"] != "D"]
     code = {f["path"] for f in live if f["kind"] == "code"}
     uses = {}
     for e in edges:

@@ -15,6 +15,7 @@ import deps
 import excerpts
 import facts as facts_mod
 import lang
+import nav
 import stored
 import tested_by as tested_mod
 from content import esc, inline, plain, wbr
@@ -56,7 +57,7 @@ MAP_HOW = ("An arrow points from a class to a class it uses. Green boxes are the
            "or the one green box's own arrows, until you point at a class. "
            "Small boxes are small files. Click a class to read what it does, what to look at, and its code. The numbers are the reading order. "
            "Under each piece of code, \"Called from\" lists the functions that call it, each with its own callers, up to the endpoint, listener "
-           "or job where the call starts. \"Tested by\" lists the tests that name the function, found by name, so a test that reaches it another way is not listed. A dashed arrow labelled \"through X\" is a call through the port X, which this PR doesn't change. A solid "
+           "or job where the call starts. \"Tested by\" lists the tests that name the function, found by name, so a test that reaches it another way, such as over HTTP, is listed only when marked \"named by the reader\". A dashed arrow labelled \"through X\" is a call through the port X, which this PR doesn't change. A solid "
            "arrow labelled \"uses X\" means the class uses a name X that is declared in the other class's file, and not the class that file is named after.")
 STORIES_HEADING = "Domain stories"
 DRAWER_HEADINGS = ["Uses", "Used by", "Points to check"]
@@ -164,6 +165,12 @@ class Page:
                 raise SystemExit(f"why does not resolve: {errs}")
             out.append(r)
         return out
+
+    def tests_note(self):
+        rest = 'every other changed file has a box in the map or is named under "Left out of the map".'
+        if any(f.get("test") for f in self.f["files"]):
+            return "Only tests changed, so the changed tests have boxes, and " + rest
+        return "Tests are left out on purpose, and " + rest
 
     # --- the map -----------------------------------------------------------------------------------------
     def arch_html(self):
@@ -334,7 +341,7 @@ class Page:
         return excerpts.marks_in(self.files.get(path, {}).get("marks"), start, end)
 
     def whole_file(self, path):
-        """The head's whole file and its marks, for the expander under an excerpt of a file the change touches. Kept once per file."""
+        """The head's whole file and its marks, for the expander under an excerpt or a row. Kept once per file."""
         lines = self.src.lines(path)
         return dict(text="\n".join(lines), n=len(lines), **self.marks(path, 1, len(lines)))
 
@@ -348,10 +355,23 @@ class Page:
             out["rest"] = m["end"] - m["shown"]
         return out
 
+    def helper(self, helpers, key, here):
+        """The page id of one helper, embedded once however many tests call it. Its code is added when a test of its own file lists it."""
+        found = self.tested.helpers.found
+        hid = f"h{list(found).index(key)}"
+        h = found[key]
+        out = helpers.setdefault(hid, dict(name=h["name"], owner=h["owner"], path=h["path"], gh=h["gh"], start=h["start"], end=h["end"], lang=lang.lang(h["path"])))
+        if here and "text" not in out:
+            shown = min(h["end"], h["start"] + tested_mod.MAX_WHOLE - 1)
+            method = self.whole_method(h["path"], dict(start=h["start"], end=h["end"], shown=shown))
+            out["restGh"] = method.pop("gh", None)
+            out.update(method)
+        return hid
+
     def payload(self):
         repo_url, languages = self.f["repo_url"], set()
         self.callers = self.tested = None
-        nodes, sites, whole, methods = {}, {}, {}, {}
+        nodes, sites, whole, methods, helpers = {}, {}, {}, {}, {}
         site_ids = {}
         for nid in [n["id"] for n in self.order]:
             n = self.nodes[nid]
@@ -364,11 +384,11 @@ class Page:
                     languages.add(ex["lang"])
                     if ex["path"] in self.files and ex["path"] not in whole:
                         whole[ex["path"]] = self.whole_file(ex["path"])
-                    code = dict(path=ex["path"], start=ex["start"], end=ex["end"], lang=ex["lang"], text=ex["text"], gh=excerpts.github_url(repo_url, ex),
+                    code = dict(path=ex["path"], start=ex["start"], end=ex["end"], lang=ex["lang"], text=ex["text"], gh=excerpts.github_url(repo_url, ex), whole=ex["path"] in self.files,
                                 **self.marks(ex["path"], ex["start"], ex["end"]))
-                calls, tested, rcv = [], None, None
+                calls, tested, rcv, scan = [], None, None, None
                 want = l.get("callers")
-                if want is not False and code and (adapter := lang.adapter_of_lang(code["lang"])) and getattr(adapter, "CALLERS", True):
+                if want is not False and code and not self.files.get(code["path"], {}).get("test") and (adapter := lang.adapter_of_lang(code["lang"])) and getattr(adapter, "CALLERS", True):
                     if self.callers is None:
                         self.callers = callers_mod.Callers(self.src)
                     if want is None:
@@ -376,11 +396,16 @@ class Page:
                     else:
                         sym, rcv = (want, None) if isinstance(want, str) else (want["symbol"], want.get("receiver"))
                         calls = self.callers.for_excerpt(ex["path"], sym, ex["start"], ex["end"], receiver=rcv)
-                    if self.tested is None:
-                        self.tested = tested_mod.TestedBy(self.callers)
                     sym = sym if want is not None else self.callers.symbol_at(ex["path"], ex["start"], ex["end"])
                     if sym:
-                        tested = self.tested.for_card(ex["path"], sym, self.callers.def_line(ex["path"], sym, ex["start"], ex["end"]), calls, rcv)
+                        scan = (ex["path"], sym, self.callers.def_line(ex["path"], sym, ex["start"], ex["end"]), calls, rcv)
+                named = l.get("named_tests", [])
+                if scan or named:
+                    if self.callers is None:
+                        self.callers = callers_mod.Callers(self.src)
+                    if self.tested is None:
+                        self.tested = tested_mod.TestedBy(self.callers)
+                    tested = self.tested.for_card(*(scan or (None, None, None, [])), named=named)
                 looks.append(dict(title=inline(l["title"]), text=inline(l["text"]), why=C.why_html(self.resolve_whys(l["why"])), code=code,
                                   calls=calls, tests=tested))
             nodes[nid] = dict(n=self.num.get(nid), title=self.title(nid), sub=self.sub(nid), layer=self.layer(nid), status=self.status(nid),
@@ -411,10 +436,20 @@ class Page:
                 sites[site_ids[key]] = dict(kind=s["kind"], level=s["level"], path=s["path"], name=s["name"], cls=s["cls"], within=s["within"], lines=s["lines"],
                                             start=s["start"], end=s["end"], text=s["text"], gh=s["gh"], entry=None, lang=lang.lang(s["path"]), calls=[],
                                             whole=whole_id, **self.marks(s["path"], s["start"], s["end"]))
+                if s.get("helpers"):
+                    sites[site_ids[key]].update(helpers=[[self.helper(helpers, k, here), here] for k, here in s["helpers"]], helpersMore=s["helpers_more"])
             for nd in nodes.values():
                 for l in nd["look"]:
                     if l["tests"]:
                         l["tests"]["items"] = [[site_ids[k], g, via] for k, g, via in l["tests"]["items"]]
+        # The file of each row the page shows, a test's same-file helpers included, so the row can show it whole
+        for sid in [k for nd in nodes.values() for l in nd["look"] for k in l["calls"] + [i[0] for i in (l["tests"] or {}).get("items", [])]]:
+            s = sites[sid]
+            for path in [s["path"]] + [helpers[h]["path"] for h, here in s.get("helpers", []) if here]:
+                if path not in whole:
+                    whole[path] = self.whole_file(path)
+        shown = set(whole) | {l["code"]["path"] for nd in nodes.values() for l in nd["look"] if l["code"]}
+        names = self.navigation(shown, whole, languages)
         node_of = self.path_id
         edges = [dict(a=node_of[e["a"]], b=node_of[e["b"]], via=e["via"], through=e.get("through")) for e in self.f["edges"]
                  if e["a"] in node_of and e["b"] in node_of and node_of[e["a"]] in self.on_map and node_of[e["b"]] in self.on_map]
@@ -432,7 +467,33 @@ class Page:
         layer_of = {i: b["id"] for b, ids in self.bands for i in ids}
         self.languages = languages
         return dict(repo=repo_url, reading=self.c["reading"] + [n["id"] for n in self.order if n.get("skim")], icon=ICON, imp=self.imp,
-                    layerOf=layer_of, edges=edges, nodes=nodes, sites=sites, files=whole, methods=methods, notes=self.notes_data())
+                    layerOf=layer_of, edges=edges, nodes=nodes, sites=sites, files=whole, methods=methods, notes=self.notes_data(), helpers=helpers, nav=names)
+
+    def navigation(self, shown, whole, languages):
+        """The names Cmd+click follows in the files the page shows: one table of targets `[path, first line, last line]`, and per file a
+        flat list of line, column, length and target number. The whole file of each target one click away is added to `whole`, and the
+        links of those files are read too, which add no further file."""
+        index = nav.Index(self.src)
+        targets, links, self.names_linked, self.names_left = {}, {}, 0, 0
+
+        def read_links(path):
+            found, left = index.uses(path)
+            if found:
+                links[path] = [v for line, col, size, to in found for v in (line, col, size, targets.setdefault(to, len(targets)))]
+            self.names_linked += len(found)
+            self.names_left += left
+
+        first = sorted(shown)
+        for path in first:
+            read_links(path)
+        added = sorted({to[0] for to in targets} - set(whole))
+        for path in added:
+            whole[path] = self.whole_file(path)
+            languages.add(lang.lang(path))
+        for path in added:
+            if path not in shown:
+                read_links(path)
+        return dict(targets=[list(t) for t in targets], links=links)
 
     def cycle_edges(self):
         """The edges the change adds to a cycle that have both ends in a changed file, so the map can draw them."""
@@ -488,7 +549,8 @@ class Page:
         pr = self.pr
         data = dict(head=self.f["head"], number=pr.get("number"), title=pr.get("title", ""), url=pr.get("url", ""), repo=pr.get("repo", ""))
         if self.github:
-            data["github"] = dict(servers=self.github_servers, ranges=facts_mod.commentable_ranges(self.src, self.f["files"]))
+            data["github"] = dict(servers=self.github_servers, ranges=facts_mod.commentable_ranges(self.src, self.f["files"]),
+                                  changed=[f["path"] for f in self.f["files"]])
         if self.reads():
             data.update(readable=pr.get("authorIsViewer") is not False, readCommand=f'/pr-read {pr["repo"] + "#" if pr.get("repo") else "#"}{pr.get("number")}')
         return data
@@ -551,7 +613,7 @@ class Page:
 {"".join(f"<p>{inline(p, self.titles)}</p>" for p in ex["paragraphs"])}
 </div>
 {self.oversight_badge()}{self.read_action()}
-<p class="note">The links and the code point at the PR head <code>{self.f["head"][:9]}</code>. Tests are left out on purpose, and every other changed file has a box in the map or is named under "Left out of the map".</p>
+<p class="note">The links and the code point at the PR head <code>{self.f["head"][:9]}</code>. {self.tests_note()}</p>
 </div></section>'''
         scripts = "".join(f'<script src="{HLJS}/languages/{l}.min.js" defer></script>\n' for l in sorted(self.languages & lang.HIGHLIGHT) if l != "plaintext")
         css, js, notes_js = (read(os.path.join(ASSETS, n)) for n in ("page.css", "page.js", "notes.js"))

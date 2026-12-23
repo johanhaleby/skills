@@ -1,8 +1,11 @@
 """The tests that name an excerpted function, found by name and receiver in the test files at the head, for the "Tested by" section of a card.
-A scan and not a call graph: a test that reaches the code any other way is not listed, and one that only shares a name may be. The class
-name of a controller finds the API tests of an endpoint, since an API test calls a URL and never the controller's method."""
+A scan and not a call graph: a test that reaches the code any other way is not listed, and one that only shares a name may be. The
+content file names such a test under `named_tests` once a reader has read it. The class name of a controller finds the API tests of an
+endpoint, since an API test calls a URL and never the controller's method."""
+import posixpath
 import re
 
+import helpers as helpers_mod
 import lang
 import tests as tests_mod
 from callers import indent, stem
@@ -27,6 +30,7 @@ class TestedBy:
         self.sites = {}   # the sites some card shows
         self.cache = {}   # every site built, shown or not
         self.levels = {}
+        self.helpers = helpers_mod.Helpers(self)
 
     def test_files(self):
         if self.files is None:
@@ -61,20 +65,37 @@ class TestedBy:
         if path.endswith(".py"):
             return name.startswith("test")
         L = self.c.lines(path)
-        for i in range(fun_line - 1, max(-1, fun_line - 7), -1):
-            if TEST_MARK.search(L[i]):
-                return True
-            if i < fun_line - 1 and not L[i].strip().startswith("@"):
-                break
-        return False
+        return any(TEST_MARK.search(t) for t in L[self.c.annotated_start(path, fun_line) - 1:fun_line])
+
+    def named(self, path, name, line=None):
+        """The line of the test method the content file names under `named_tests`. ValueError when the head has no such single test."""
+        # A path such as ./x would exist and still not match the scan's row for the same test
+        if posixpath.normpath(path) != path or not self.src.exists(path):
+            raise ValueError(f"{path} is not at the head")
+        if not (path.endswith((".kt", ".java", ".py")) and lang.is_test(path)):
+            raise ValueError(f"{path} is not a Kotlin, Java or Python test file")
+        name = name.strip("`")
+        at = [i for i, t in enumerate(self.c.lines(path), 1) if (m := self.fun(path, t)) and m[1] == name and self.is_test_method(path, i, name)]
+        if line is not None:
+            at = [i for i in at if i == line]
+        if not at:
+            raise ValueError(f"{path} has no test method {name!r}" + ("" if line is None else f" at line {line}"))
+        if len(at) > 1:
+            raise ValueError(f"{path} has {len(at)} test methods {name!r}, at lines {', '.join(map(str, at))}. Add `line` with one of them")
+        return at[0]
 
     def site(self, path, fun_line, name, lines):
-        key = f"t:{path}:{fun_line}:{min(lines)}"
+        """The row of one test method. `lines` are its calls to the code, none for a test the reader named."""
+        key = f"t:{path}:{fun_line}:{min(lines, default='named')}"
         if key not in self.cache:
-            s0, e0 = self.c.excerpt(path, fun_line, lines)
             # Only the lines around the calls, since a test is long and the page carries one excerpt for every test it lists
-            s = max(s0, min(lines) - CONTEXT_BEFORE)
-            e = min(e0, max(lines) + CONTEXT_AFTER, s + MAX_EXCERPT - 1)
+            if lines:
+                s0, e0 = self.c.excerpt(path, fun_line, lines)
+                s = max(s0, min(lines) - CONTEXT_BEFORE)
+                e = min(e0, max(lines) + CONTEXT_AFTER, s + MAX_EXCERPT - 1)
+            else:
+                s = self.c.annotated_start(path, fun_line)
+                e = min(self.c.body_end(path, fun_line), s + MAX_EXCERPT - 1)
             # The method from its annotation to its closing brace, cut at the cap but never above the last line the excerpt shows
             m0, m1 = self.c.annotated_start(path, fun_line), self.c.body_end(path, fun_line)
             self.cache[key] = dict(kind="test", name=name, cls=stem(path), path=path, lines=sorted(set(lines)), within=[], start=s, end=e,
@@ -119,12 +140,13 @@ class TestedBy:
             out.append(key)
         return sorted(out)
 
-    def for_card(self, path, sym, def_line, chain, receiver=None):
+    def for_card(self, path, sym, def_line, chain, receiver=None, named=()):
         """The `tests` of a card: items [key, group, via] with at most MAX_* of each group, the totals before the caps, and how many are hidden.
-        `chain` is the keys of the callers the card already shows, which `self.c.sites` holds, nearest first."""
+        `chain` is the keys of the callers the card already shows, which `self.c.sites` holds, nearest first. `named` is the look's
+        `named_tests`, listed first unless the scan already shows the same test. A `sym` of None runs no scan and lists those alone."""
         items, seen = [], set()
         groups = {"direct": [], "through": [], "controller": []}
-        if not self.c.is_private(path, def_line):
+        if sym and not self.c.is_private(path, def_line):
             for k in sorted(self.tests_calling(sym, path, def_line, receiver), key=self.order):
                 seen.add(self.test_of(k))
                 groups["direct"].append([k, "direct", None])
@@ -143,21 +165,37 @@ class TestedBy:
                 if self.test_of(t) not in seen:
                     seen.add(self.test_of(t))
                     groups["through"].append([t, "through", via])
-        if self.c.entry_of(path, def_line):
+        entry = bool(sym and self.c.entry_of(path, def_line))
+        if entry:
             shown = {p for p, _ in seen}
             groups["controller"] = [[k, "controller", None] for k in self.controller_tests(path) if self.cache[k]["path"] not in shown]
         caps = {"direct": MAX_DIRECT, "through": MAX_THROUGH, "controller": MAX_CONTROLLER}
-        total = sum(len(g) for g in groups.values())
         for name, g in groups.items():
             items += g[:caps[name]]
+        shown, picked = {self.test_of(k) for k, _, _ in items}, {}
+        for t in named:
+            fl = self.named(t["path"], t["method"], t.get("line"))
+            if (t["path"], str(fl)) not in shown:
+                k = self.site(t["path"], fl, t["method"].strip("`"), [])
+                picked[self.test_of(k)] = [k, "named", t.get("how")]
+        # A named test the caps hid moves to the named group, so it counts once
+        groups = {name: [x for x in g if self.test_of(x[0]) not in picked] for name, g in groups.items()}
+        # A file row for naming the controller says nothing more than a named test of that file
+        named_files = {p for p, _ in picked}
+        groups["controller"] = [x for x in groups["controller"] if self.cache[x[0]]["path"] not in named_files]
+        groups["named"] = list(picked.values())
+        items = groups["named"] + [x for x in items if x in groups[x[1]]]
+        total = sum(len(g) for g in groups.values())
         for k, _, _ in items:
-            self.sites[k] = self.cache[k]
+            site = self.sites[k] = self.cache[k]
+            if site["kind"] == "test" and "helpers" not in site:
+                site["helpers"], site["helpers_more"] = self.helpers.of(site["path"], site["method"]["fl"])
         counts = {}
         for g in groups.values():
             for k, _, _ in g:
                 lv = self.cache[k]["level"]
                 counts[lv] = counts.get(lv, 0) + 1
-        return dict(items=items, total=total, more=total - len(items), counts=counts, entry=bool(groups["controller"]) or bool(self.c.entry_of(path, def_line)))
+        return dict(items=items, total=total, more=total - len(items), counts=counts, entry=entry)
 
     def test_of(self, key):
         """(file, test method line), what a test is whichever call line a card shows it at."""

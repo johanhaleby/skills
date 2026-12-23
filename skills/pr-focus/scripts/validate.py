@@ -4,14 +4,17 @@ import os
 import re
 
 import content as C
+import callers
 import excerpts
 import lang
 import stored
+import tested_by
 
 TOP = {"title", "page_title", "architecture", "executive_summary", "stories_intro", "stories", "stories_skipped", "read_first",
        "reading", "skim", "skipped", "nodes", "stored_data", "tests"}
 NODE = {"id", "path", "title", "important", "skim", "tag", "anchor", "summary", "why", "looks"}
-LOOK = {"title", "text", "why", "code", "callers"}
+LOOK = {"title", "text", "why", "code", "callers", "named_tests"}
+NAMED_TEST = {"path", "method", "line", "how"}
 STYLES = ("hexagonal", "layered", "feature-folders", "unstructured")
 CHOICE_WORDS = re.compile(r"\b(so that|because|since|in order to|to avoid|to keep|instead of|rather than|must|never|only (?:when|if|after))\b",
                           re.I)
@@ -120,6 +123,7 @@ def check(content, facts, src, content_dir="."):
                 sym = c if isinstance(c, str) else c.get("symbol") if isinstance(c, dict) else None
                 if not sym:
                     err(lw, "callers is a symbol name, {symbol, receiver} or false")
+    check_named_tests(nodes, src, err)
     covered = lock_coverage(content, facts, src)
     for h in (facts.get("locks") or {}).get("hits", []):
         if h["path"] in by_path and (h["path"], h["line"]) not in covered:
@@ -215,6 +219,27 @@ def check(content, facts, src, content_dir="."):
     for pair in facts.get("against_band_order", []):
         W.append(f"edge against the band order: {pair[0].rsplit('/', 1)[-1]} uses {pair[1].rsplit('/', 1)[-1]}")
     return E, W
+
+
+def check_named_tests(nodes, src, err):
+    """Each `named_tests` entry of a look names one test method at head."""
+    tested = tested_by.TestedBy(callers.Callers(src))
+    for nid, n in nodes.items():
+        for j, l in enumerate(n.get("looks") or []):
+            w = f"nodes {nid} look[{j}] named_tests"
+            entries = l.get("named_tests", [])
+            if not isinstance(entries, list):
+                err(w, "is a list")
+                continue
+            for t in entries:
+                if (not isinstance(t, dict) or set(t) - NAMED_TEST or not isinstance(t.get("how", ""), str)
+                        or not all(isinstance(t.get(k), str) and t[k].strip() for k in ("path", "method"))):
+                    err(w, "each entry is {path, method}, with an optional line and how")
+                    continue
+                try:
+                    tested.named(t["path"], t["method"], t.get("line"))
+                except ValueError as e:
+                    err(w, str(e))
 
 
 def check_tests(entries, src, err, W):

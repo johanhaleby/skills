@@ -1,7 +1,8 @@
 // Runs the real assets/page.js against a small DOM stub to drive the keys that walk the review map.
 // Input on stdin: {js, scenario}. scenario.boxes is [{id, x, y, w, h, where}], the on-screen rectangles of the map's boxes in reading order.
 // where is "first" (a div.first before the map, the Background reading row), "after" (a div.after after it, the Docs and config row) or absent (the map).
-// scenario.steps is a list of {focus: label} (focus an element like a click would) or {key: {code, key, alt, shift, ctrl, meta, repeat}, target: label}
+// scenario.edges is [{a, b}], arrows drawn between boxes, a using b. A snapshot's classes lists each box's classes.
+// scenario.steps is a list of {point: label} (move the pointer onto an element) or {focus: label} (focus an element like a click would) or {key: {code, key, alt, shift, ctrl, meta, repeat}, target: label}
 // (the key goes to the focused element unless target names another). Output on stdout: one snapshot per step.
 // A box may also carry cards (how many cards its drawer has, default 2) and code (true gives each card a Show lines button, its excerpt already drawn).
 // Labels: node:ID, d-title, card:TITLE (a card heading in the open drawer), field (a text field outside the drawer), body.
@@ -9,7 +10,8 @@
 // A scenario with a payload runs the page's own data instead of the synthetic one: the drawer and every list inside it are drawn by page.js
 // from the real markup, parsed into the stub's elements (parseInto). Its steps may also be {open: boxId}, {click: selector}, {openDetails: selector}
 // (opens a details element and fires its toggle event) and {focusSel: selector}, and a key step may name {targetSel: selector}. scenario.reads is
-// {name: selector}, each snapshot then lists what those selectors match as {cls, id, hidden, open, expanded, text, dl, title}.
+// {name: selector}, each snapshot then lists what those selectors match as {cls, id, hidden, open, expanded, text, dl, title, tag, tabindex, focused, kids, tags},
+// where kids are the element children as tag.class.class (classes sorted) in page order and tags the tag of every element inside, text nodes left out of both.
 // Layout: the stub has none, so a step {layout: [{sel, top, height, content}], scrollTop} feeds the rectangles page.js measures. The first rule whose selector the element
 // matches gives its getBoundingClientRect (top, height) and its offsetHeight and clientHeight (height); content true means top is a position in the drawer's scrolling
 // content, so the element moves with drawer.scrollTop. The drawer is assumed to sit at top 0 of the page. Rules persist while the drawer redraws its elements.
@@ -17,6 +19,8 @@
 // browser does while it moves; any other behavior sets it at once. scenario.reducedMotion false makes page.js ask for smooth (it is true by default, so 'auto').
 // {closeDetails: selector} closes a details element the same way, firing its toggle event.
 // A step {toggle: selector} fires the toggle event of a details element that script already opened or closed, as the browser does after the code that did it.
+// {run: expression} evaluates it in the page and awaits it, and the snapshot's result is its value. scenario.summaryToggles true makes a script's
+// summary.click() open or close its details and fire toggle, as a browser does.
 // Environment assumption: a key on a focused button follows the browser's own rule, Enter that nothing prevented clicks it.
 const vm = require('vm');
 
@@ -62,13 +66,17 @@ class Fake {
   get childElementCount() { return this.children.length; }
   get parentElement() { return this.parent; }
   get nextElementSibling() { const s = this.parent && this.parent.children; return s ? s[s.indexOf(this) + 1] || null : null; }
-  click() { (this.doc.listeners.click || []).forEach(f => f({type: 'click', target: this, preventDefault() {}})); }
+  click() {
+    (this.doc.listeners.click || []).forEach(f => f({type: 'click', target: this, preventDefault() {}}));
+    if (this.doc.summaryToggles && this.tagName === 'SUMMARY') { const d = this.parent; d.open = !d.open; (this.doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
+  }
   get classList() {
     const s = this.cls;
     return {add: c => s.add(c), remove: c => s.delete(c), contains: c => s.has(c), toggle: (c, on) => { (on === undefined ? !s.has(c) : on) ? s.add(c) : s.delete(c); }};
   }
   set innerHTML(v) { this.children = []; if (this.onHtml) this.onHtml(this, v); }
   get innerHTML() { return ''; }
+  get previousElementSibling() { const s = this.parent && this.parent.children; return s ? s[s.indexOf(this) - 1] || null : null; }
   attr(n) {
     if (n.startsWith('data-')) { const k = n.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase()); return this.dataset[k] === undefined ? null : String(this.dataset[k]); }
     if (n === 'hidden') return this.hidden ? '' : null;
@@ -132,7 +140,7 @@ async function main() {
   const root = new Fake('html', 'root'), body = root.add(new Fake('body', 'body'));
   const mk = (tag, label, parent) => { const e = new Fake(tag, label); e.doc = doc; (parent || body).add(e); return e; };
   const doc = {
-    activeElement: null, listeners: {}, documentElement: Object.assign(root, {style: {setProperty() {}, removeProperty() {}}}),
+    body, activeElement: null, listeners: {}, documentElement: Object.assign(root, {style: {setProperty() {}, removeProperty() {}}}),
     addEventListener(t, f) { (this.listeners[t] ||= []).push(f); },
     getElementById: id => id === 'route-data' ? {textContent: JSON.stringify(data)} : byId[id] || null,
     querySelectorAll: sel => root.querySelectorAll(sel),
@@ -141,6 +149,7 @@ async function main() {
   };
   root.doc = body.doc = doc;
   doc.layout = [];
+  doc.summaryToggles = !!scenario.summaryToggles;
   doc.activeElement = body;
 
   const ids = scenario.boxes.map(b => b.id);
@@ -212,7 +221,7 @@ async function main() {
   };
 
   const sandbox = {
-    document: doc, console, JSON, Promise, Date, Math, Map, Set, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
+    document: doc, navigator: {platform: 'MacIntel'}, console, JSON, Promise, Date, Math, Map, Set, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
     localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
     location: {hash: '', pathname: '/', search: ''},
     history: {pushState: (_, __, url) => { sandbox.location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : ''; }},
@@ -226,6 +235,7 @@ async function main() {
   vm.runInContext(js, sandbox);
 
   doc.drawerEl = byId.drawer;
+  for (const e of scenario.edges || []) { const p = mk('path', 'edge', byId.eg); p.dataset.a = e.a; p.dataset.b = e.b; }
   const label = e => e ? e.label : null;
   const snapshot = (prevented, extra) => ({
     focus: label(doc.activeElement),
@@ -253,6 +263,8 @@ async function main() {
     return ev.prevented;
   };
 
+  const tagOf = e => e.tagName.toLowerCase(), isElement = e => e.tagName !== '#TEXT';
+  const shape = e => [tagOf(e), ...[...e.cls].sort()].join('.');
   const out = [];
   for (const step of scenario.steps) {
     let prevented = false;
@@ -265,15 +277,20 @@ async function main() {
     if (step.openDetails) { const d = pick(step.openDetails); d.open = true; (doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
     if (step.closeDetails) { const d = pick(step.closeDetails); d.open = false; (doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
     if (step.toggle) { const d = pick(step.toggle); (doc.listeners.toggle || []).forEach(f => f({type: 'toggle', target: d})); }
+    if (step.point) (byId.map.listeners.pointerover || []).forEach(f => f({type: 'pointerover', target: labelled(step.point)}));
     if (step.focusSel) pick(step.focusSel).focus();
     if (step.focus) labelled(step.focus).focus();
     if (step.key) prevented = press(step.key, step.targetSel ? pick(step.targetSel) : step.target ? labelled(step.target) : doc.activeElement);
+    const result = step.run ? await vm.runInContext(step.run, sandbox) : undefined;
     const snap = snapshot(prevented);
+    snap.result = result;
+    snap.classes = Object.fromEntries(ids.map(i => [i, [...nodeFor[i].cls]]));
     snap.scrolls = byId.drawer.scrollCalls;
     snap.drawerOpen = byId.drawer.cls.has('open');
     snap.focusSel = doc.activeElement && doc.activeElement.cls ? [...doc.activeElement.cls].join(' ') : null;
     snap.reads = Object.fromEntries(Object.entries(scenario.reads || {}).map(([k, sel]) => [k, root.querySelectorAll(sel).map(e => ({
-      cls: [...e.cls], id: e.id, hidden: e.hidden, open: !!e.open, expanded: e.attr('aria-expanded'), text: e.textContent, dl: e.dataset.l, title: e.attrs.title || null}))]));
+      cls: [...e.cls], id: e.id, hidden: e.hidden, open: !!e.open, expanded: e.attr('aria-expanded'), text: e.textContent, dl: e.dataset.l, title: e.attrs.title || null,
+      tag: tagOf(e), tabindex: e.attr('tabindex'), focused: e === doc.activeElement, kids: e.children.filter(isElement).map(shape), tags: e.all().filter(isElement).map(tagOf)}))]));
     out.push(snap);
   }
   process.stdout.write(JSON.stringify(out));

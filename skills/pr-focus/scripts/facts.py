@@ -29,6 +29,11 @@ def kind_of(path):
     test environment and stays a config file, unless it sits in a `src/test` source set."""
     if lang.is_test(path) and not (path.endswith(CONFIG_EXT + DOC_EXT) and CONFIG_DIR.search(path) and not TEST_SOURCE_SET.search(path)):
         return "test"
+    return source_kind(path)
+
+
+def source_kind(path):
+    """The kind of a file apart from being a test."""
     if lang.is_code(path):
         return "code"
     if path.endswith(DOC_EXT) or (DOC_DIR.search(path) and path.endswith(CONFIG_EXT)):
@@ -147,6 +152,12 @@ def compute(src, rules=None, pr=None):
             if found:
                 scripts[r["path"]] = found
                 r["kind"] = "config" if tooling and found == "bash" else "code"
+    # With no changed code outside the tests, the changed tests are what the map shows. `test` keeps them tests for the scripts that judge them.
+    if not any(r["kind"] == "code" and r["status"] != "D" for r in rows):
+        for r in rows:
+            if r["kind"] == "test" and r["status"] != "D":
+                r.update(kind=source_kind(r["path"]), test=True)
+        main = main + [r["path"] for r in rows if r.get("test") and r["kind"] == "code"]
     code_rows = [r for r in rows if r["kind"] == "code" and r["status"] != "D"]
     src.preload(main)
 

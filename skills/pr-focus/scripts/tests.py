@@ -139,8 +139,8 @@ def compute(src, files, locks):
 
 def analyse(src, files, locks):
     live = [f for f in files if f["status"] != "D"]
-    code = {f["path"]: f for f in live if f["kind"] == "code"}
-    tests = [f["path"] for f in live if f["kind"] == "test" and lang.is_code(f["path"])]
+    code = {f["path"]: f for f in live if f["kind"] == "code" and not f.get("test")}
+    tests = [f["path"] for f in live if (f["kind"] == "test" or f.get("test")) and lang.is_code(f["path"])]
     src.preload(list(code) + tests)
     texts = {p: "\n".join(src.lines(p)) for p in list(code) + tests}
     code_stems = {p: stem(p) for p in code}

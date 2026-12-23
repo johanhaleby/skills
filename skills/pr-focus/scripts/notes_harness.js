@@ -1,10 +1,12 @@
 // Runs the notes script of a built pr-focus page against a small DOM stub and a stubbed claude.use.
 // Input on stdin: {html, scenario}. Output on stdout: one JSON object of what the tray showed and what the comments stub saw.
+// scenario.pick {line, composerBottom, trayTop, viewport, scrollTop, outsideDrawer} clicks that line number and reports, as out.pick, where the drawer
+// scrolled to and what it padded to keep the composer that opened clear of the tray. The stub has no layout, so both rectangles are given.
 const vm = require('vm');
 
 const markup = [];
 class Fake {
-  constructor(tag) { this.tag = tag; this.dataset = {}; this.attrs = {}; this.reg = new Map(); this.hidden = false; this.isConnected = true; this.text = ''; this.children = []; }
+  constructor(tag) { this.tag = tag; this.dataset = {}; this.attrs = {}; this.reg = new Map(); this.hidden = false; this.isConnected = true; this.text = ''; this.children = []; this.style = {}; }
   // Like the DOM, setting the text drops the children, and innerHTML is the one way to put markup in, so it is recorded
   get textContent() { return this.text; }
   set textContent(v) { this.text = v; this.children = []; }
@@ -19,11 +21,11 @@ class Fake {
   remove() {}
   replaceChildren(...c) { this.children = c; }
   addEventListener() {}
-  focus() {}
+  focus() { this.focused = true; }
   select() {}
   getClientRects() { return [1]; }
   getBoundingClientRect() { return this.rect || {right: 0, top: 0, height: 0}; }
-  closest() { return null; }
+  closest(sel) { return this.ancestors && this.ancestors[sel] || null; }
 }
 
 // One excerpt of src/A.java showing 20 lines from `start`. A row's shell path is its index in the excerpt, so the same file shown from another line gives other paths.
@@ -71,13 +73,37 @@ function makeMcp(opt, calls) {
 }
 
 // comments: 'null' or a way for canSendToClaude and create to behave
+// An anchor's path is el:<id> for an element with an id and dom:<index> for a row. scenario.anchorFails makes anchorFor reject,
+// sendFails every sendToClaude and sendFailsAt {N: code} the N-th one, each with the given code (no code for true).
 // Also captures the callbacks the page gives customAnchors and every placed(map) it reports
 function makeComments(opt, calls, cb) {
+  // sendToClaude takes exactly {anchor, text} with an object anchorFor returned, or {threadId, text} with a thread it opened
+  const anchors = new Set(), threads = new Set();
+  const invalid = a => {
+    const keys = Object.keys(a || {}).sort().join();
+    if (keys !== 'anchor,text' && keys !== 'text,threadId') return true;
+    if (typeof a.text !== 'string' || !a.text) return true;
+    return keys === 'anchor,text' ? !anchors.has(a.anchor) : !threads.has(a.threadId);
+  };
+  const reject = (what, code) => Object.assign(new Error(what), code === true ? {} : {code});
   return {
     canSendToClaude: async () => opt.can,
-    anchorFor: async r => ({path: `dom:${r.index}`, x: 0, y: 0}),
+    anchorFor: async r => {
+      if (opt.anchorFails) throw reject('anchorFor failed', opt.anchorFails);
+      const anchor = {path: r.id ? `el:${r.id}` : `dom:${r.index}`, x: 0, y: 0};
+      anchors.add(anchor);
+      return anchor;
+    },
     customAnchors: async callbacks => { cb.callbacks = callbacks; return {placed: m => { calls.placed.push(m); }, domAnchor: r => [`dom:${r.index}`]}; },
-    sendToClaude: async a => { calls.sends.push(a); if (opt.sendFails) throw Object.assign(new Error('send failed'), opt.sendFails === true ? {} : { code: opt.sendFails }); },
+    sendToClaude: async a => {
+      calls.sends.push(a);
+      if (invalid(a)) throw Object.assign(new Error('sendToClaude takes {anchor, text} or {threadId, text}'), {code: 'invalid'});
+      const fails = opt.sendFails || (opt.sendFailsAt && opt.sendFailsAt[calls.sends.length]);
+      if (fails) throw reject('send failed', fails);
+      const threadId = a.threadId || `thread-${threads.size + 1}`;
+      threads.add(threadId);
+      return {threadId, commentId: `comment-${calls.sends.length}`};
+    },
     create: async a => {
       calls.creates.push(a);
       const fail = opt.createFails && opt.createFails[calls.creates.length];
@@ -101,15 +127,17 @@ async function main() {
   const ex = makeExcerpt(scenario.start || 1);
   const body = new Fake('body');
   const read = {'read-btn': new Fake('button'), 'read-status': new Fake('span')};
+  read['read-btn'].id = 'read-btn';
   read['read-btn'].hidden = true;
   const clipboard = [];
+  const listeners = {}, created = [];
   const doc = {
     body,
     getElementById: id => id === 'route-data' ? {textContent: data} : (id === 'read-btn' || id === 'read-status') && html.includes(`id="${id}"`) ? read[id] : null,
-    createElement: t => new Fake(t),
+    createElement: t => { const e = new Fake(t); created.push(e); return e; },
     querySelectorAll: sel => sel === '.ex[data-path]' ? [ex] : [],
     querySelector: () => null,
-    addEventListener() {},
+    addEventListener(t, f) { (listeners[t] ||= []).push(f); },
   };
   const sandbox = {
     document: doc, console, TextEncoder, JSON, Promise, Date, Math, Map,
@@ -162,9 +190,28 @@ async function main() {
   out.banner = banner();
   out.read = {text: rb.textContent, hidden: rb.hidden, clipboard, status: read['read-status'].textContent};
   if (scenario.threads && cb.callbacks) { cb.callbacks.threads(scenario.threads); await settle(); }
+  if (scenario.pick) out.pick = pickLine(scenario.pick);
   out.store = store;
   out.markup = markup;
   out.placedLast = calls.placed[calls.placed.length - 1] || null;
   process.stdout.write(JSON.stringify(out));
+
+  function pickLine(p) {
+    const drawer = new Fake('aside');
+    drawer.scrollTop = p.scrollTop || 0;
+    sandbox.innerHeight = p.viewport;
+    t.rect = {top: p.trayTop};
+    const gutter = {dataset: {l: String(p.line)}};
+    gutter.closest = sel => sel === '.ex' ? ex : gutter;
+    const before = created.length;
+    // The composer is created while the click is handled, so its place is given to every element the click creates
+    const make = doc.createElement;
+    doc.createElement = tag => { const e = make(tag); e.rect = {bottom: p.composerBottom}; if (!p.outsideDrawer) e.ancestors = {'.drawer': drawer}; return e; };
+    listeners.click.forEach(f => f({type: 'click', detail: 1, target: {closest: () => gutter}}));
+    doc.createElement = make;
+    const composer = created.slice(before).find(e => e.className === 'nc compose');
+    return {opened: !!composer, focused: !!composer && !!composer.querySelector('textarea').focused, trayHidden: t.hidden,
+      scrollTop: drawer.scrollTop, paddingBottom: drawer.querySelector('.db').style.paddingBottom || null};
+  }
 }
 main().catch(e => { console.error(e); process.exit(1); });

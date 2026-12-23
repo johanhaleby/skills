@@ -244,6 +244,14 @@ def code_of(line, in_string):
             continue
         if line.startswith("//", i):
             break
+        if line.startswith("/*", i):
+            # A comment closed on its own line is skipped here, since a quote or // inside it would otherwise hide its end
+            end = line.find("*/", i + 2)
+            if end < 0:
+                out.append("/*")
+                break
+            i = end + 2
+            continue
         out.append(ch)
         i += 1
     return "".join(out), in_string
@@ -334,6 +342,46 @@ def declarations(lines):
         if not inner or max(inner, key=lambda o: o["line"])["type"]:
             keep.append(d)
     return keep
+
+
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/")
+ANNOTATION = re.compile(r"\s*@[\w.]+(?::[\w.]+)?(?:<[^>]*>)?\s*")
+
+
+def only_annotations(code):
+    """Whether the code, whose brackets balance, holds annotations with their arguments and nothing else."""
+    i = 0
+    while m := ANNOTATION.match(code, i):
+        i, depth = m.end(), 0
+        while i < len(code) and (depth or code[i] in "(["):
+            depth += (code[i] in "([") - (code[i] in ")]")
+            i += 1
+    return not code[i:].strip()
+
+
+def annotated_start(lines, fun_line):
+    """The first line of the annotations above a function, however many lines their arguments take, or the function's own line."""
+    start, pending, in_string, in_comment = None, "", False, False
+    for i in range(1, fun_line):
+        code, in_string = code_of(lines[i - 1], in_string)
+        if in_comment:
+            _, closed, code = code.partition("*/")
+            in_comment = not closed
+        code, opened, _ = BLOCK_COMMENT.sub("", code).partition("/*")
+        in_comment = in_comment or bool(opened)
+        if not pending:
+            if not code.strip():
+                continue
+            if not code.lstrip().startswith("@"):
+                start = None
+                continue
+            start = start or i
+        pending += code + " "
+        if sum(map(pending.count, "([")) <= sum(map(pending.count, ")]")):
+            if not only_annotations(pending):
+                start = None
+            pending = ""
+    return start or fun_line
 
 
 def header_end(lines, start, end):

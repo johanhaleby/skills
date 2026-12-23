@@ -15,8 +15,8 @@
 | `read_first` | Node ids of the ADR or doc the change rests on, shown as the "Background reading" row. Not skim nodes. |
 | `reading` | Every node that is not `skim`, once each, in the order to read them, starting with `read_first`. |
 | `skim` | `{items}`, a list of sentences for "Changes to skim". |
-| `skipped` | `[{path, reason}]` for a changed file without a box. Every changed non-test file has a node or an entry here. See "Small changes" below. |
-| `nodes` | One box per changed non-test file. |
+| `skipped` | `[{path, reason}]` for a changed file without a box. Every changed non-test file has a node or an entry here, and so does every changed test file when no other code changed. See "Small changes" below. |
+| `nodes` | One box per changed non-test file, and per changed test file when no other code changed. |
 | `stored_data` | `{finding id: why}`, for the findings under `stored_data` in `facts.json`. See "Stored data" below. |
 | `tests` | Written by `merge` from `DIR/notes/tests.json`, a list of `{id, path, lines, title, text, convention}`. `tests-brief.md` has the fields. Edit the prose only after the last `merge`. |
 
@@ -48,7 +48,8 @@ The why has the forms of `why-rule.md`, a source with its quote or `{unwritten: 
 | `title`, `text` | What to look at and why it needs a reviewer's eye. |
 | `why` | The reason the text states, or `no_choice`. |
 | `code` | An excerpt selector. Exactly one of `lines: [s, e]`, `block: regex` (with optional `to`), `around: regex` (with `before` and `after`, cut at the ends of the file), `section: heading` (the heading's text, with or without its hashes, and optional `last`) or `whole: true`. A `path` key reads another file than the node's. |
-| `callers` | Optional. Without it the page lists who calls the function the excerpt opens with, up to the endpoint, listener or job where the call starts, and leaves the list out when the name is so common that it leads to more than 40 call sites. A symbol name, or `{symbol, receiver}` with a regex for the receiver when several classes declare the name, asks for that function's callers whatever their number. "Called from" is what shows a reviewer where the changed code runs, so keep it on every excerpt that opens on a function, private helpers and functions passed as values included. `false` leaves the list out, for an excerpt that opens on a type, a field or a comment, or for a list you saw in the built drawer and found wrong, and the report says which. `validate` warns on `false` over a function. `false` also leaves "Tested by" out, and `{symbol, receiver}` applies the receiver to the tests of that function. |
+| `callers` | Optional. Without it the page lists who calls the function the excerpt opens with, up to the endpoint, listener or job where the call starts, and leaves the list out when the name is so common that it leads to more than 40 call sites. A symbol name, or `{symbol, receiver}` with a regex for the receiver when several classes declare the name, asks for that function's callers whatever their number. "Called from" is what shows a reviewer where the changed code runs, so keep it on every excerpt that opens on a function, private helpers and functions passed as values included. `false` leaves the list out, for an excerpt that opens on a type, a field or a comment, or for a list you saw in the built drawer and found wrong, and the report says which. `validate` warns on `false` over a function. `false` also leaves the scan's "Tested by" rows out, and `{symbol, receiver}` applies the receiver to the tests of that function. |
+| `named_tests` | Optional. Tests that check this code without calling it by name, as `{path, method, line, how}`: a Kotlin, Java or Python test file at the head and one of its test methods. `line`, the `fun` or `def` line, picks one of several methods with that name. `how` is two or three words such as `over HTTP`. "Tested by" lists them first, as "named by the reader", with or without a scan. Name only a method you have read that checks what the look's text describes. |
 
 ## Lock looks
 
